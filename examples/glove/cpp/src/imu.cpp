@@ -3,8 +3,12 @@
 #include <cstdlib>
 #include <iostream>
 #include <iomanip>
+#include <mutex>
+
+static std::mutex stdout_mutex;
 
 void print_pose(const qnbot::Sample<qnbot::GlovePose>& sample) {
+    const std::lock_guard<std::mutex> lock(stdout_mutex);
     std::cout << std::setprecision(15);
     const auto& hand = sample.value.payload.hand;
     if (!hand) {
@@ -37,6 +41,40 @@ void print_pose(const qnbot::Sample<qnbot::GlovePose>& sample) {
     std::cout << "\n";
 }
 
+void print_imu(const qnbot::Sample<qnbot::GloveImu>& sample) {
+    const std::lock_guard<std::mutex> lock(stdout_mutex);
+    for (const auto& imu : sample.value.payload.imus) {
+        std::cout << "imu id=" << unsigned(imu.id)
+                  << " location=" << static_cast<int>(imu.location)
+                  << " valid=" << imu.valid << " fresh=" << imu.fresh;
+        if (imu.values.angular_velocity_rad_s) {
+            const auto& v = *imu.values.angular_velocity_rad_s;
+            std::cout << " angular_velocity_rad_s=[" << v[0] << "," << v[1]
+                      << "," << v[2] << "]";
+        } else {
+            std::cout << " angular_velocity_rad_s=none";
+        }
+        if (imu.values.acceleration_mps2) {
+            const auto& v = *imu.values.acceleration_mps2;
+            std::cout << " acceleration_mps2=[" << v[0] << "," << v[1] << ","
+                      << v[2] << "]";
+        } else {
+            std::cout << " acceleration_mps2=none";
+        }
+        std::cout << "\n";
+    }
+    const auto& mag = sample.value.payload.magnetometer;
+    if (!mag) {
+        std::cout << "magnetometer absent\n";
+    } else if (mag->valid && mag->x && mag->y && mag->z) {
+        std::cout << "magnetometer valid=true units=" << mag->units
+                  << " field=[" << *mag->x << ", " << *mag->y << ", " << *mag->z
+                  << "]\n";
+    } else {
+        std::cout << "magnetometer valid=false units=" << mag->units << "\n";
+    }
+}
+
 int main(int argc, char** argv) {
     try {
         const auto options = example::parse_serial_options(
@@ -48,50 +86,19 @@ int main(int argc, char** argv) {
         auto subscription =
             device.imu()
                 .with_config(qnbot::SubscriptionConfig::fifo(512))
-                .subscribe([](const qnbot::Sample<qnbot::GloveImu>& sample) {
-                    for (const auto& imu : sample.value.payload.imus) {
-                        std::cout
-                            << "imu id=" << unsigned(imu.id)
-                            << " location=" << static_cast<int>(imu.location)
-                            << " valid=" << imu.valid << " fresh=" << imu.fresh;
-                        if (const auto* raw =
-                                std::get_if<qnbot::GloveImuRawCounts>(
-                                    &imu.values)) {
-                            std::cout << " raw_counts gyro=["
-                                      << raw->gyroscope_raw[0] << ","
-                                      << raw->gyroscope_raw[1] << ","
-                                      << raw->gyroscope_raw[2] << "] accel=["
-                                      << raw->accelerometer_raw[0] << ","
-                                      << raw->accelerometer_raw[1] << ","
-                                      << raw->accelerometer_raw[2] << "]";
-                        } else if (const auto* physical = std::get_if<
-                                       qnbot::GloveImuPhysicalValues>(
-                                       &imu.values)) {
-                            if (physical->angular_velocity_rad_s) {
-                                const auto& v =
-                                    *physical->angular_velocity_rad_s;
-                                std::cout << " angular_velocity_rad_s=[" << v[0]
-                                          << "," << v[1] << "," << v[2] << "]";
-                            } else {
-                                std::cout << " angular_velocity_rad_s=none";
-                            }
-                            if (physical->acceleration_mps2) {
-                                const auto& v = *physical->acceleration_mps2;
-                                std::cout << " acceleration_mps2=[" << v[0]
-                                          << "," << v[1] << "," << v[2] << "]";
-                            } else {
-                                std::cout << " acceleration_mps2=none";
-                            }
-                        }
-                        std::cout << "\n";
-                    }
-                });
+                .subscribe(print_imu);
 
         auto pose_subscription = device.pose().subscribe(print_pose);
 
         glove.start();
-        std::cout << "running; press Ctrl+C to stop" << std::endl;
+        example::InterruptStopGuard interrupt_stop(glove);
+        {
+            const std::lock_guard<std::mutex> lock(stdout_mutex);
+            std::cout << "running; press Ctrl+C to stop" << std::endl;
+        }
+        interrupt_stop.start_watching();
         glove.run_forever();
+        interrupt_stop.stop_watching();
         static_cast<void>(subscription);
         static_cast<void>(pose_subscription);
         glove.close();

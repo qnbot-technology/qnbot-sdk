@@ -3,12 +3,18 @@
 
 #include <qnbot/glove.hpp>
 
+#include <atomic>
+#include <chrono>
 #include <cmath>
+#include <csignal>
+#include <cstdint>
 #include <cstdlib>
 #include <iostream>
 #include <optional>
 #include <stdexcept>
 #include <string>
+#include <thread>
+#include <utility>
 
 namespace example {
 
@@ -20,6 +26,7 @@ struct SerialOptions {
     double seconds{1.0};
     std::uint64_t updates{10};
     double hold{1.0};
+    std::optional<std::uint32_t> emf_rate_hz;
     std::string package_id;
 };
 
@@ -29,6 +36,72 @@ enum class SerialExample {
     foreground,
     haptics,
     imu,
+    emf,
+};
+
+class InterruptStopGuard {
+public:
+    explicit InterruptStopGuard(qnbot::Glove& glove) : glove_(glove) {
+        interrupted_.store(0, std::memory_order_relaxed);
+        std::signal(SIGINT, &handle_sigint);
+    }
+
+    ~InterruptStopGuard() {
+        stop_watching();
+        std::signal(SIGINT, SIG_DFL);
+    }
+
+    InterruptStopGuard(const InterruptStopGuard&) = delete;
+    InterruptStopGuard& operator=(const InterruptStopGuard&) = delete;
+
+    bool interrupted() const noexcept {
+        return interrupted_.load(std::memory_order_relaxed) != 0;
+    }
+
+    void start_watching() {
+        if (watcher_.joinable()) return;
+        done_.store(false, std::memory_order_relaxed);
+        watcher_ = std::thread([this]() { watch(); });
+    }
+
+    void stop_watching() {
+        done_.store(true, std::memory_order_release);
+        if (watcher_.joinable()) {
+            watcher_.join();
+        }
+    }
+
+private:
+    static void handle_sigint(int signum) noexcept {
+        interrupted_.store(1, std::memory_order_relaxed);
+        std::signal(signum, &handle_sigint);
+    }
+
+    void watch() const {
+        while (!done_.load(std::memory_order_acquire)) {
+            if (interrupted()) {
+                try {
+                    // Keep retrying until stop_watching() joins so a stop
+                    // consumed by a pending manual update before run_forever()
+                    // enters cannot strand the foreground runner.
+                    glove_.request_stop();
+                } catch (const qnbot::LifecycleError&) {
+                    // Runner may not have entered run_forever() yet or may
+                    // already be stopping; retry until done_ is set.
+                } catch (const std::exception&) {
+                    return;
+                }
+            }
+            std::this_thread::sleep_for(std::chrono::milliseconds(20));
+        }
+    }
+
+    static_assert(std::atomic<int>::is_always_lock_free,
+                  "SIGINT flag must be lock-free");
+    inline static std::atomic<int> interrupted_{0};
+    qnbot::Glove& glove_;
+    std::atomic<bool> done_{false};
+    std::thread watcher_;
 };
 
 inline void validate_no_options(int argc, char** argv) {
@@ -107,11 +180,19 @@ inline qnbot::Side parse_side(const std::string& text) {
     throw std::invalid_argument("--side must be left or right");
 }
 
+inline std::uint32_t parse_emf_rate_hz(const std::string& text) {
+    if (text == "25") return 25;
+    if (text == "50") return 50;
+    if (text == "100") return 100;
+    throw std::invalid_argument("--rate must be 25, 50, or 100");
+}
+
 inline SerialOptions parse_serial_options(int argc, char** argv,
                                           SerialExample example) {
     SerialOptions options;
-    const bool requires_algorithm =
-        example != SerialExample::haptics && example != SerialExample::imu;
+    const bool requires_algorithm = example != SerialExample::haptics &&
+                                    example != SerialExample::imu &&
+                                    example != SerialExample::emf;
     for (int index = 1; index < argc; ++index) {
         const std::string argument = argv[index];
         if (argument == "--port") {
@@ -130,6 +211,9 @@ inline SerialOptions parse_serial_options(int argc, char** argv,
         } else if (argument == "--hold" && example == SerialExample::haptics) {
             options.hold = parse_positive_double(
                 require_value(argc, argv, index, argument), argument, true);
+        } else if (argument == "--rate" && example == SerialExample::emf) {
+            options.emf_rate_hz =
+                parse_emf_rate_hz(require_value(argc, argv, index, argument));
         } else if (argument == "--package-id" && requires_algorithm) {
             options.package_id = require_value(argc, argv, index, argument);
         } else {

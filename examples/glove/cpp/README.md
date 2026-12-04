@@ -2,7 +2,7 @@
 
 `src/` 目录存放可以直接运行的示例源码，不存放 SDK 自身的实现代码。
 
-本目录提供可直接构建的 C++ 客户示例，覆盖设备发现、手套姿态、IMU 原始数据、
+本目录提供可直接构建的 C++ 客户示例，覆盖设备发现、手套姿态、IMU 角速度与加速度、
 目标手输出、运行模式、触觉反馈以及采集与标定。
 可运行的示例源码统一位于 `src/` 目录。
 
@@ -49,8 +49,6 @@ cmake -S . -B build -G Ninja \
   -DCMAKE_PREFIX_PATH=/path/to/qnbot
 cmake --build build --config Release
 ```
-
-构建 `imu` 和 `emf` 需要配套的 Core 和 Glove 包，SDK feature revision 至少为 5。
 
 多配置生成器的可执行文件通常位于 `build/Release/`，单配置 Ninja 通常位于 `build/`。
 
@@ -99,7 +97,7 @@ cmake --build build-selection --config Release --target device_selection
 | `algorithm_configuration` | C++17 | 是 | 是 | 使用已有骨长配置和算法参数覆盖文件 |
 | `quick_start` | C++17 | 是 | 否 | 零参数读取单只手套姿态 |
 | `time_sync` | C++17 | 是 | 否 | 在后台运行并定期使用外部时间源提供的 Unix 毫秒时间同步 Glove 时钟后读取姿态 |
-| `imu` | C++17 | 是 | 否 | 读取手套的带单位 IMU 数据 |
+| `imu` | C++17 | 是 | 否 | 读取角速度（rad/s）与加速度（m/s²） |
 | `emf` | C++17 | 是，支持 EMF 的手套 | 否 | 读取与 pose 配对的原始 EMF 矩阵和实际通道信息 |
 | `manual_runtime` | C++17 | 是 | 是 | 由应用控制每次更新 |
 | `foreground_runtime` | C++17 | 是 | 是 | 在当前线程持续运行 |
@@ -202,11 +200,21 @@ USB 直连、Receiver 无线和左右手混合连接使用同一套配置。查�
 
 ## 多路 IMU 与原始 EMF
 
-IMU 示例以 `angular_velocity_rad_s` 显示 Helix 角速度（rad/s），以 `acceleration_mps2` 显示加速度（m/s²），普通手套输出原始计数；缺失向量与有效零值分开显示。示例同时订阅手部和腕部位姿，分别显示 fresh/held、`timestamp_ms` 和 `received_ms`，腕部 `position_m` 使用米、`quaternion_xyzw` 按 x/y/z/w 排列。`emf` 输出原始 EMF 矩阵和通道信息，不需要目标手算法包。
+使用直接提供物理向量的配套 SDK。Pro 和 Nano 通过 USB 串口读取姿态 JSON 中的 IMU。无线连接需使用支持同手姿态与 IMU 组合输出的固件，将 `--port` 指向 Receiver，并用 `--side` 选择手套。
+
+每个传感器显示 `angular_velocity_rad_s`（rad/s）和 `acceleration_mps2`（m/s²）。读数仅经过单位换算，保留传感器噪声和偏差。无效板载样本的两个向量均显示为 `none`，有效零值显示为数值。
+
+示例同时订阅手部和腕部位姿，分别显示 fresh/held、`timestamp_ms` 和 `received_ms`，腕部 `position_m` 使用米、`quaternion_xyzw` 按 x/y/z/w 排列。`emf` 在支持 `enable_emf()` 的 SDK 包上启动前显式开启配对 EMF（默认 `100` Hz），再订阅只读 `emf()` 通道输出原始矩阵和通道信息。
 
 ```bash
 ./build/imu --port /dev/your-glove --side left
 ./build/emf --port /dev/your-glove --side right
+```
+
+在提供 `enable_emf()` 的 SDK 包上，可通过 `--rate` 显式指定配对采样频率（可选 `25`、`50`、`100`）：
+
+```bash
+./build/emf --port /dev/your-glove --side right --rate 50
 ```
 
 ## 独立动作质量检查

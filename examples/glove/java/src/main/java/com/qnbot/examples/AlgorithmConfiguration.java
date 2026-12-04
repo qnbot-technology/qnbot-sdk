@@ -13,9 +13,12 @@ import com.qnbot.sdk.config.SerialConnection;
 import com.qnbot.sdk.config.Side;
 import com.qnbot.sdk.config.TargetAlgorithm;
 import com.qnbot.sdk.config.TargetConfig;
+import com.qnbot.sdk.glove.Calibration;
 import com.qnbot.sdk.glove.Glove;
 import com.qnbot.sdk.glove.GloveConfig;
 import com.qnbot.sdk.glove.GloveDevice;
+import com.qnbot.sdk.glove.calibration.CalibrationArchiveInfo;
+import com.qnbot.sdk.glove.calibration.CalibrationImportResult;
 import com.qnbot.sdk.glove.calibration.CalibrationKeyInfo;
 import java.io.IOException;
 import java.nio.file.Path;
@@ -35,6 +38,18 @@ public final class AlgorithmConfiguration {
   public static InstallBatchResult importAlgorithmArchive(Context context, Uri selectedZip)
       throws IOException {
     return new AlgorithmPackageManager(context, "glove").installFromArchive(selectedZip);
+  }
+
+  /** Optional preparation before run(): import a .qnbotkey calibration archive into storage. */
+  public static CalibrationImportResult importCalibrationArchive(
+      Context context, Path archivePath, String operatorId) {
+    return Calibration.importFile(context, archivePath, operatorId);
+  }
+
+  /** Optional offline archive export after calibration: pack persisted records to .qnbotkey. */
+  public static CalibrationArchiveInfo exportCalibrationArchive(
+      Context context, Path destination, String operatorId) {
+    return Calibration.exportFile(context, destination, operatorId);
   }
 
   /**

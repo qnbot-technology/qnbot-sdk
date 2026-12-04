@@ -9,6 +9,7 @@ import com.qnbot.sdk.config.Side;
 import com.qnbot.sdk.glove.Glove;
 import com.qnbot.sdk.glove.GloveConfig;
 import com.qnbot.sdk.glove.GloveDevice;
+import com.qnbot.sdk.glove.GloveMagnetometer;
 
 /** Streams unit-typed glove IMU samples. */
 public final class Imu {
@@ -28,16 +29,17 @@ public final class Imu {
         for (com.qnbot.sdk.glove.GloveImuSample imu : sample.value.payload.imus) {
           System.out.println("IMU id=" + imu.id + " location=" + imu.location
               + " valid=" + imu.valid + " fresh=" + imu.fresh);
-          if (imu.values instanceof com.qnbot.sdk.glove.GloveImuValues.RawCounts) {
-            com.qnbot.sdk.glove.GloveImuValues.RawCounts raw =
-                (com.qnbot.sdk.glove.GloveImuValues.RawCounts) imu.values;
-            System.out.println(
-                "raw_counts gyro=" + raw.gyroscopeRaw + " accel=" + raw.accelerometerRaw);
-          } else {
-            com.qnbot.sdk.glove.GloveImuValues.Physical physical =
-                (com.qnbot.sdk.glove.GloveImuValues.Physical) imu.values;
-            System.out.println("angular_velocity_rad_s=" + physical.angularVelocityRadS + " acceleration_mps2=" + physical.accelerationMps2);
-          }
+          System.out.println("angular_velocity_rad_s=" + imu.values.angularVelocityRadS
+              + " acceleration_mps2=" + imu.values.accelerationMps2);
+        }
+        GloveMagnetometer mag = sample.value.payload.magnetometer;
+        if (mag == null) {
+          System.out.println("magnetometer absent");
+        } else if (mag.valid) {
+          System.out.println("magnetometer valid=true units=" + mag.units + " field=["
+              + mag.x + ", " + mag.y + ", " + mag.z + "]");
+        } else {
+          System.out.println("magnetometer valid=false units=" + mag.units);
         }
       });
       glove.start();
