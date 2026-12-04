@@ -2,8 +2,41 @@ from __future__ import annotations
 
 import argparse
 
+import qnbot_sdk.glove as glove_module
 from qnbot_sdk import Sample, Sdk, SerialConnection, Side, SubscriptionConfig
 from qnbot_sdk.glove import GloveConfig, GloveEmf
+
+EMF_RATE_ATTRS = {
+    "25": "HZ_25",
+    "50": "HZ_50",
+    "100": "HZ_100",
+}
+
+
+def resolve_emf_rate(rate: str | None) -> object | None:
+    if rate is None:
+        return None
+    emf_rate_type = getattr(glove_module, "GloveEmfRate", None)
+    if emf_rate_type is None:
+        raise RuntimeError(
+            "--rate requires a newer qnbot-sdk-glove package with GloveEmfRate support"
+        )
+    return getattr(emf_rate_type, EMF_RATE_ATTRS[rate])
+
+
+def select_emf_channel(device: object, rate: str | None) -> object:
+    emf_rate = resolve_emf_rate(rate)
+    if hasattr(device, "enable_emf"):
+        emf_rate_type = getattr(glove_module, "GloveEmfRate", None)
+        if emf_rate_type is None:
+            raise RuntimeError(
+                "qnbot-sdk-glove exposes enable_emf without GloveEmfRate"
+            )
+        selected_rate = (
+            emf_rate if emf_rate is not None else getattr(emf_rate_type, "HZ_100")
+        )
+        device.enable_emf(selected_rate)  # type: ignore[attr-defined]
+    return device.emf()  # type: ignore[attr-defined]
 
 
 def print_emf(sample: Sample[GloveEmf]) -> None:
@@ -21,7 +54,7 @@ def print_emf(sample: Sample[GloveEmf]) -> None:
 def main() -> None:
     arguments = argparse.ArgumentParser(description="Read raw glove EMF observations")
     arguments.add_argument(
-        "--port", required=True, help="Serial port for the glove or wireless Receiver"
+        "--port", required=True, help="Serial port for the Helix glove"
     )
     arguments.add_argument(
         "--side",
@@ -29,7 +62,14 @@ def main() -> None:
         required=True,
         help="Physical glove side",
     )
+    arguments.add_argument(
+        "--rate",
+        choices=("25", "50", "100"),
+        default=None,
+        help="Paired EMF + pose acquisition rate in Hz (default: 100)",
+    )
     options = arguments.parse_args()
+    resolve_emf_rate(options.rate)
 
     sdk = Sdk(
         devices=(
@@ -43,7 +83,8 @@ def main() -> None:
     device = glove.device()
 
     try:
-        device.emf().with_config(SubscriptionConfig.fifo(512)).subscribe(print_emf)
+        channel = select_emf_channel(device, options.rate)
+        channel.with_config(SubscriptionConfig.fifo(512)).subscribe(print_emf)
         glove.start()
         print("running; press Ctrl+C to stop")
         glove.run_forever()

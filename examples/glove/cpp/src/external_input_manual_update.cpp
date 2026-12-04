@@ -48,7 +48,11 @@ void handle_capture_prompt(
             std::cout << (stage.prompt_en ? *stage.prompt_en : stage.prompt)
                       << " [Y/n]: ";
             std::string answer;
-            std::getline(std::cin, answer);
+            if (!std::getline(std::cin, answer)) {
+                capture_control.cancel(*stage.request_id);
+                throw std::runtime_error("capture confirmation input is "
+                                         "unavailable (stdin reached EOF)");
+            }
             if (answer.empty() || answer == "y" || answer == "Y" ||
                 answer == "yes" || answer == "YES") {
                 capture_control.confirm(*stage.request_id);

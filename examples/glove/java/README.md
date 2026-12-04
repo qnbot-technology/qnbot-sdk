@@ -42,8 +42,8 @@ QuickStart.run(context, transport);
 | `glove/foreground_runtime` | [ForegroundRuntime.java](src/main/java/com/qnbot/examples/ForegroundRuntime.java) | `port`、`side`、`packageId` | 在调用线程持续推进并读取目标输出 |
 | `glove/haptics` | [Haptics.java](src/main/java/com/qnbot/examples/Haptics.java) | `port`、`side`、`holdSeconds` | 设置触觉并清除 |
 | `glove/host_capture_calibration` | [HostCaptureCalibration.java](src/main/java/com/qnbot/examples/HostCaptureCalibration.java) | `leftPort`、`rightPort`、`packageIds`、`selectedPackageId`、`force`、`confirm`、`cancelled` | 显式完成左右手采集与标定并读取新输出 |
-| `glove/emf` | [Emf.java](src/main/java/com/qnbot/examples/Emf.java) | `port`、`side` | 读取支持设备的原始 EMF 整数矩阵 |
-| `glove/imu` | [Imu.java](src/main/java/com/qnbot/examples/Imu.java) | `port`、`side` | 读取手套的带单位 IMU 数据 |
+| `glove/emf` | [Emf.java](src/main/java/com/qnbot/examples/Emf.java) | `port`、`side`、可选 `rate` | 显式开启并读取支持设备的原始 EMF 整数矩阵 |
+| `glove/imu` | [Imu.java](src/main/java/com/qnbot/examples/Imu.java) | `port`、`side` | 读取角速度（rad/s）与加速度（m/s²） |
 | `glove/manual_runtime` | [ManualRuntime.java](src/main/java/com/qnbot/examples/ManualRuntime.java) | `port`、`side`、`packageId`、`updates` | 由应用控制每次更新 |
 | `glove/pressure` | [Pressure.java](src/main/java/com/qnbot/examples/Pressure.java) | `port` | 读取 460 个原始压感值和 kPa 估计（仅 HMP-MX 提供） |
 | `glove/multiple_outputs` | [MultipleOutputs.java](src/main/java/com/qnbot/examples/MultipleOutputs.java) | `port`、`side`、`packageId` | 同一来源产生两个独立命名的目标输出 |
@@ -103,7 +103,7 @@ kPa 是依据手掌汇总气压测量得到的估计，未逐点标定，不是�
 
 - 找不到依赖：确认 `sdkMavenDir` 指向完整 `maven/`，使用真实且匹配的组件版本，保留公共依赖仓库。
 - USB 无法打开：检查权限、USB Host、线缆及单串口 CDC ACM 支持；设备选择和外部帧用例无需 USB。
-- Helix USB CDC：使用支持 Helix 的配套 SDK 时，QuickStart 自动发现唯一手套，DeviceInfo 可显式传入 Helix 的端口和手别。DeviceInfo 显示设备序列号、型号、固件版本、手别和连接类型。Helix 的 `imu()` 通道直接输出多路带单位数据。
+- Helix USB CDC：使用支持 Helix 的配套 SDK 时，QuickStart 自动发现唯一手套，DeviceInfo 可显式传入 Helix 的端口和手别。DeviceInfo 显示设备序列号、型号、固件版本、手别和连接类型。用配套 SDK 运行 Imu，按传感器读取角速度（rad/s）与加速度（m/s²），缺失的向量显示为 `null`。
 - 找不到手套：确认设备已连接、串口未被其他程序占用，并先运行 `discover_gloves`。
 - 没有目标输出：确认已按产品流程准备算法和采集/标定；普通示例不再代替应用确认采集提示。
 - 查看 SDK 日志：`adb logcat -s qnbot-sdk:I`。保留用例、输入条件和完整错误信息以便排查。
@@ -112,4 +112,4 @@ kPa 是依据手掌汇总气压测量得到的估计，未逐点标定，不是�
 
 ## 原始 EMF
 
-使用配套新版 Core、Glove 包调用 `Emf.run(context, transport, port, side)`。程序输出 session、实际存在的帧序号或 sync、通道及四组 3×3 原始整数矩阵，单位为 demodulated_integral。SDK 自动准备配套采集，并处理目标手算法包。没有数据时等待首条观测；设备不支持时返回能力错误。
+调用 `Emf.run(context, transport, port, side)`（默认 100 Hz）或 `Emf.run(context, transport, port, side, GloveEmfRate.HZ_50)`。示例在启动前通过 `enableEmf(rate)` 显式开启配对 EMF 输出，再订阅只读 `emf()` 通道并打印 session、帧序号或 sync、通道及四组 3×3 原始整数矩阵（单位 `demodulated_integral`）。非 Helix 设备返回能力错误。

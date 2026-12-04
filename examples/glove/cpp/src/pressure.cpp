@@ -74,21 +74,27 @@ int main(int argc, char** argv) {
                 });
 
         glove.start();
+        example::InterruptStopGuard interrupt_stop(glove);
         std::cout << "waiting for pressure (5 s); kPa is an estimate capped at "
                      "~40.01, "
                      "not force; press Ctrl+C to stop"
                   << std::endl;
         const auto deadline =
             std::chrono::steady_clock::now() + std::chrono::seconds(5);
-        while (!pressure.latest()) {
+        while (!pressure.latest() && !interrupt_stop.interrupted()) {
             if (std::chrono::steady_clock::now() >= deadline)
                 throw std::runtime_error(
                     "No pressure frame within 5 s; check the HMP-MX model, "
                     "serial port and device reporting.");
             glove.update();
+            if (interrupt_stop.interrupted()) break;
             std::this_thread::sleep_for(std::chrono::milliseconds(10));
         }
-        glove.run_forever();
+        if (!interrupt_stop.interrupted()) {
+            interrupt_stop.start_watching();
+            glove.run_forever();
+            interrupt_stop.stop_watching();
+        }
         static_cast<void>(subscription);
         glove.close();
         return EXIT_SUCCESS;

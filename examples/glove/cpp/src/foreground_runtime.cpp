@@ -25,8 +25,11 @@ int main(int argc, char** argv) {
         const auto subscription = device.output(example::default_target_name)
                                       .subscribe(example::print_output);
         glove.start();
+        example::InterruptStopGuard interrupt_stop(glove);
         std::cout << "running; press Ctrl+C to stop" << std::endl;
+        interrupt_stop.start_watching();
         glove.run_forever();
+        interrupt_stop.stop_watching();
         static_cast<void>(subscription);
         glove.close();
         return EXIT_SUCCESS;

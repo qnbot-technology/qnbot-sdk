@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import argparse
+import sys
 import time
 
 from qnbot_sdk import (
@@ -84,7 +85,14 @@ def handle_capture_prompt(
             and stage.request_id not in handled_request_ids
         ):
             prompt = stage.prompt_en or stage.prompt or "Continue capture"
-            answer = input(f"{prompt} [Y/n]: ").strip().lower()
+            if sys.stdin is None:
+                capture_control.cancel(stage.request_id)
+                raise RuntimeError("external input capture was cancelled")
+            try:
+                answer = input(f"{prompt} [Y/n]: ").strip().lower()
+            except (EOFError, OSError, ValueError) as error:
+                capture_control.cancel(stage.request_id)
+                raise RuntimeError("external input capture was cancelled") from error
             if answer in ("", "y", "yes"):
                 capture_control.confirm(stage.request_id)
             else:

@@ -38,8 +38,11 @@ int main(int argc, char** argv) {
                               << '\n';
                 });
         glove.start();
+        example::InterruptStopGuard interrupt_stop(glove);
         std::cout << "running; press Ctrl+C to stop" << std::endl;
+        interrupt_stop.start_watching();
         glove.run_forever();
+        interrupt_stop.stop_watching();
         static_cast<void>(joint_angles_subscription);
         glove.close();
         return EXIT_SUCCESS;
