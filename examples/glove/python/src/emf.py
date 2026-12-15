@@ -3,25 +3,51 @@ from __future__ import annotations
 import argparse
 
 from qnbot_sdk import Sample, Sdk, SerialConnection, Side, SubscriptionConfig
-from qnbot_sdk.glove import GloveConfig, GloveEmf
+from qnbot_sdk.glove import GloveConfig, GlovePose
 
 
-def print_emf(sample: Sample[GloveEmf]) -> None:
+def print_emf(sample: Sample[GlovePose]) -> None:
     payload = sample.value.payload
-    if payload.emf_time is not None:
+    hand = payload.hand
+    if hand is None:
+        print("emf hand absent")
+    else:
+        timing = ""
+        if hand.emf_time is not None:
+            timing = (
+                f" ref_ms={hand.emf_time.ref} error_ms={hand.emf_time.error}"
+                f" b_error_ms={hand.emf_time.b_error}"
+            )
         print(
-            f"emf ref_ms={payload.emf_time.ref} error_ms={payload.emf_time.error} b_error_ms={payload.emf_time.b_error}"
+            f"emf hand state={'fresh' if hand.fresh else 'held'} "
+            f"timestamp_ms={hand.timestamp_ms} received_ms={hand.received_monotonic_ms} "
+            f"fingertips={len(hand.fingertips)}{timing}"
         )
-    for channel in payload.channels:
+    wrist = payload.wrist
+    if wrist is None:
+        print("emf wrist absent")
+    else:
+        pose = wrist.pose
+        timing = ""
+        if wrist.emf_time is not None:
+            timing = (
+                f" ref_ms={wrist.emf_time.ref} error_ms={wrist.emf_time.error}"
+                f" b_error_ms={wrist.emf_time.b_error}"
+            )
         print(
-            f"emf session={payload.session} frame_sequence={payload.frame_sequence} sync={payload.sync} channel={channel.channel_id} units={payload.units} li={channel.li} lq={channel.lq} hi={channel.hi} hq={channel.hq} invalid_mask={channel.invalid_mask}"
+            f"emf wrist state={'fresh' if wrist.fresh else 'held'} valid={wrist.valid} "
+            f"timestamp_ms={wrist.timestamp_ms} received_ms={wrist.received_monotonic_ms} "
+            f"position_m={pose.position if pose else None} "
+            f"quaternion_xyzw={pose.quaternion_xyzw if pose else None}{timing}"
         )
 
 
 def main() -> None:
-    arguments = argparse.ArgumentParser(description="Read raw glove EMF observations")
+    arguments = argparse.ArgumentParser(
+        description="Read unfused Helix magnetic positioning pose (EMF)"
+    )
     arguments.add_argument(
-        "--port", required=True, help="Serial port for the glove or wireless Receiver"
+        "--port", required=True, help="Serial port for the Helix glove"
     )
     arguments.add_argument(
         "--side",

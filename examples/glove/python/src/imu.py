@@ -6,23 +6,26 @@ from qnbot_sdk import Sample, Sdk, SerialConnection, Side, SubscriptionConfig
 from qnbot_sdk.glove import (
     GloveConfig,
     GloveImu,
-    GloveImuRawCounts,
     GlovePose,
 )
 
 
 def print_imu(sample: Sample[GloveImu]) -> None:
     for imu in sample.value.payload.imus:
-        if isinstance(imu.values, GloveImuRawCounts):
-            values = f"raw_counts gyro={imu.values.gyroscope_raw} accel={imu.values.accelerometer_raw}"
-        else:
-            values = (
-                f"angular_velocity_rad_s={imu.values.angular_velocity_rad_s} "
-                f"acceleration_mps2={imu.values.acceleration_mps2}"
-            )
         print(
-            f"imu id={imu.id} location={imu.location.value} valid={imu.valid} fresh={imu.fresh} {values}"
+            f"imu id={imu.id} location={imu.location.value} valid={imu.valid} fresh={imu.fresh} "
+            f"angular_velocity_rad_s={imu.values.angular_velocity_rad_s} "
+            f"acceleration_mps2={imu.values.acceleration_mps2}"
         )
+    mag = sample.value.payload.magnetometer
+    if mag is None:
+        print("magnetometer absent")
+    elif mag.valid and mag.x is not None and mag.y is not None and mag.z is not None:
+        print(
+            f"magnetometer valid=true units={mag.units} field=[{mag.x}, {mag.y}, {mag.z}]"
+        )
+    else:
+        print(f"magnetometer valid=false units={mag.units}")
 
 
 def print_pose(sample: Sample[GlovePose]) -> None:
@@ -50,7 +53,7 @@ def print_pose(sample: Sample[GlovePose]) -> None:
 
 def main() -> None:
     arguments = argparse.ArgumentParser(
-        description="Read glove IMU raw counts and physical measurements"
+        description="Read glove angular velocity (rad/s) and acceleration (m/s²)"
     )
     arguments.add_argument(
         "--port", required=True, help="Serial port for the glove or wireless Receiver"
