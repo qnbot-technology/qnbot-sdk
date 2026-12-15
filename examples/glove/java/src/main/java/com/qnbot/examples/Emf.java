@@ -9,8 +9,11 @@ import com.qnbot.sdk.config.Side;
 import com.qnbot.sdk.glove.Glove;
 import com.qnbot.sdk.glove.GloveConfig;
 import com.qnbot.sdk.glove.GloveDevice;
+import com.qnbot.sdk.glove.GloveHandPose;
+import com.qnbot.sdk.glove.GlovePosePayload;
+import com.qnbot.sdk.glove.GloveWristPose;
 
-/** Streams raw EMF observations in signed demodulated-integral matrices. */
+/** Streams unfused Helix magnetic positioning pose samples from {@code device.emf()}. */
 public final class Emf {
   private Emf() {}
 
@@ -25,16 +28,33 @@ public final class Emf {
     try (Sdk sdk = new Sdk(config, context, transport); Glove glove = sdk.glove()) {
       GloveDevice device = glove.device();
       device.emf().subscribe(sample -> {
-        com.qnbot.sdk.glove.GloveEmfPayload payload = sample.value.payload;
-        if (payload.emfTime != null) {
-          System.out.println("EMF ref_ms=" + payload.emfTime.ref
-              + " error_ms=" + payload.emfTime.error + " b_error_ms=" + payload.emfTime.bError);
+        GlovePosePayload payload = sample.value.payload;
+        GloveHandPose hand = payload.hand;
+        if (hand == null) {
+          System.out.println("EMF hand absent");
+        } else {
+          String timing = hand.emfTime == null
+              ? ""
+              : " ref_ms=" + hand.emfTime.ref + " error_ms=" + hand.emfTime.error
+                  + " b_error_ms=" + hand.emfTime.bError;
+          System.out.println("EMF hand state=" + (hand.fresh ? "fresh" : "held")
+              + " timestamp_ms=" + hand.timestampMs + " received_ms=" + hand.receivedMonotonicMs
+              + " fingertips=" + hand.fingertips.size() + timing);
         }
-        for (com.qnbot.sdk.glove.GloveEmfChannel channel : payload.channels) {
-          System.out.println("EMF session=" + payload.session
-              + " frame_sequence=" + payload.frameSequence + " sync=" + payload.sync
-              + " channel=" + channel.channelId + " units=" + payload.units + " li=" + channel.li
-              + " lq=" + channel.lq + " hi=" + channel.hi + " hq=" + channel.hq);
+        GloveWristPose wrist = payload.wrist;
+        if (wrist == null) {
+          System.out.println("EMF wrist absent");
+        } else {
+          String timing = wrist.emfTime == null
+              ? ""
+              : " ref_ms=" + wrist.emfTime.ref + " error_ms=" + wrist.emfTime.error
+                  + " b_error_ms=" + wrist.emfTime.bError;
+          System.out.println("EMF wrist state=" + (wrist.fresh ? "fresh" : "held")
+              + " valid=" + wrist.valid + " timestamp_ms=" + wrist.timestampMs
+              + " received_ms=" + wrist.receivedMonotonicMs
+              + " position_m=" + (wrist.pose == null ? null : wrist.pose.position)
+              + " quaternion_xyzw=" + (wrist.pose == null ? null : wrist.pose.quaternionXyzw)
+              + timing);
         }
       });
       glove.start();

@@ -2,7 +2,7 @@
 
 `src/` 目录存放可以直接运行的示例源码，不存放 SDK 自身的实现代码。
 
-本目录提供可直接构建的 C++ 客户示例，覆盖设备发现、手套姿态、IMU 原始数据、
+本目录提供可直接构建的 C++ 客户示例，覆盖设备发现、手套姿态、IMU 角速度与加速度、
 目标手输出、运行模式、触觉反馈以及采集与标定。
 可运行的示例源码统一位于 `src/` 目录。
 
@@ -50,22 +50,14 @@ cmake -S . -B build -G Ninja \
 cmake --build build --config Release
 ```
 
-构建 `imu` 和 `emf` 需要配套的 Core 和 Glove 包，SDK feature revision 至少为 5。
-
 多配置生成器的可执行文件通常位于 `build/Release/`，单配置 Ninja 通常位于 `build/`。
 
 ## 无硬件设备选择示例
 
-`device_selection` 使用 Glove **1.5.0** 及配套 Core **1.5.0** 交付包。
-请通过产品交付渠道获取与平台匹配的版本；不要将不同版本的头文件和库混用。
-取得兼容交付包后，单独构建并运行：
+完成构建后直接运行：
 
 ```bash
-cmake -S . -B build-selection -G Ninja \
-  -DCMAKE_BUILD_TYPE=Release \
-  -DCMAKE_PREFIX_PATH=/path/to/compatible/qnbot
-cmake --build build-selection --config Release --target device_selection
-./build-selection/device_selection
+./build/device_selection
 ```
 
 无需连接手套、安装算法包或传入参数。程序配置 `primary` 左右手和 `backup` 左手，
@@ -82,8 +74,9 @@ cmake --build build-selection --config Release --target device_selection
 ```
 
 该示例无需参数，也不加载算法包。SDK 会自动发现唯一连接的手套并持续输出姿态；按
-`Ctrl+C` 停止。没有发现手套或同时发现多只手套时，先运行 `discover_gloves`，再使用支持
-显式设备参数的示例。
+`Ctrl+C` 停止。前台 `run_forever` 示例使用进程默认的 `Ctrl+C` 终止，不会执行
+`glove.close()`，也不保证落盘完整日志；需要有序停止并刷盘时请参考 `background_runtime`。
+没有发现手套或同时发现多只手套时，先运行 `discover_gloves`，再使用支持显式设备参数的示例。
 
 ## 示例列表
 
@@ -96,11 +89,11 @@ cmake --build build-selection --config Release --target device_selection
 | `external_input_manual_update` | C++17 | 否 | 是 | 由应用提供手套帧，并由应用手动更新 |
 | `skeleton` | C++17 | 是 | 否 | 读取手部骨骼数据 |
 | `subscription_config` | C++17 | 是 | 否 | 选择最新值或有界 FIFO，并限制订阅交付频率 |
-| `algorithm_configuration` | C++17 | 是 | 是 | 使用已有骨长配置和算法参数覆盖文件 |
+| `algorithm_configuration` | C++17 | 是 | 是 | 使用骨长配置、算法参数覆盖文件或离线标定档案 |
 | `quick_start` | C++17 | 是 | 否 | 零参数读取单只手套姿态 |
 | `time_sync` | C++17 | 是 | 否 | 在后台运行并定期使用外部时间源提供的 Unix 毫秒时间同步 Glove 时钟后读取姿态 |
-| `imu` | C++17 | 是 | 否 | 读取手套的带单位 IMU 数据 |
-| `emf` | C++17 | 是，支持 EMF 的手套 | 否 | 读取与 pose 配对的原始 EMF 矩阵和实际通道信息 |
+| `imu` | C++17 | 是 | 否 | 读取角速度（rad/s）与加速度（m/s²） |
+| `emf` | C++17 | 是，Helix 手套 | 否 | 读取 Helix 未经融合的电磁定位位姿（手部与腕部） |
 | `manual_runtime` | C++17 | 是 | 是 | 由应用控制每次更新 |
 | `foreground_runtime` | C++17 | 是 | 是 | 在当前线程持续运行 |
 | `background_runtime` | C++17 | 是 | 是 | 在后台运行并主动停止 |
@@ -110,17 +103,17 @@ cmake --build build-selection --config Release --target device_selection
 | `device_lifecycle` | C++17 | 是，两只 | 否 | 多只手套的独立启停：停止、重启其中一只，其他手套继续输出 |
 | `haptics` | C++17 | 是 | 否 | 设置并清除触觉反馈 |
 | `host_capture_calibration` | C++17 | 是，两只 | 否，可选目标包 | 完成左右手采集并保存、应用标定结果 |
-| `capture_quality` | C++17 | 是 | 否 | 使用配套开发包独立检查当前动作 |
+| `capture_quality` | C++17 | 是 | 否 | 独立检查当前动作质量 |
 | `pressure` | C++17 | 是，HMP-MX | 否 | 读取整帧压力摘要和所选点 |
 
 两个 external input 示例都需要显式提供 `--package-id`，并在终端提示期间持续推帧；需要应用接管提示时加 `--capture-interaction external`。
 
 ## 常用命令
 
-`device_selection` 按上面的专用步骤构建后，也可将构建目录改为 `build` 并运行
-`./build/device_selection`。其他无需连接手套的示例：
+无需连接手套的示例：
 
 ```bash
+./build/device_selection
 ./build/external_input_run_background --package-id <package-id>
 ./build/external_input_manual_update --package-id <package-id>
 ```
@@ -186,7 +179,7 @@ cmake --build build-selection --config Release --target device_selection
 - 找不到手套：确认设备连接、串口未被占用，先运行 `discover_gloves`。
 - 找不到算法包：通过 CLI 安装匹配的产品算法包，并检查 `--package-id`。
 - 没有目标手输出：按终端提示完成标定；外部输入示例在标定期间持续推帧。
-- 终端提示不可用：在交互式终端运行，或选择 `--capture-interaction external`。
+- 终端提示不可用：在交互式终端运行，或在自有应用中改用外部采集交互模式（`external`）接管确认。
 
 ## 有线和无线共用示例
 
@@ -200,9 +193,13 @@ USB 直连、Receiver 无线和左右手混合连接使用同一套配置。查�
 
 `device_info` 输出 SN、手别、型号、固件和 `transport_type`；`device_lifecycle` 演示两只手套独立启停，参数见上面的常用命令。
 
-## 多路 IMU 与原始 EMF
+## 多路 IMU 与未融合电磁位姿
 
-IMU 示例以 `angular_velocity_rad_s` 显示 Helix 角速度（rad/s），以 `acceleration_mps2` 显示加速度（m/s²），普通手套输出原始计数；缺失向量与有效零值分开显示。示例同时订阅手部和腕部位姿，分别显示 fresh/held、`timestamp_ms` 和 `received_ms`，腕部 `position_m` 使用米、`quaternion_xyzw` 按 x/y/z/w 排列。`emf` 输出原始 EMF 矩阵和通道信息，不需要目标手算法包。
+使用直接提供物理向量的配套 SDK。Pro 和 Nano 通过 USB 串口读取姿态 JSON 中的 IMU。无线连接需使用支持同手姿态与 IMU 组合输出的固件，将 `--port` 指向 Receiver，并用 `--side` 选择手套。
+
+每个传感器显示 `angular_velocity_rad_s`（rad/s）和 `acceleration_mps2`（m/s²），并输出可选的磁力计 `magnetometer`（uT）。读数仅经过单位换算，保留传感器噪声和偏差。无效板载样本的两个向量均显示为 `none`，有效零值显示为数值。
+
+示例同时订阅手部和腕部位姿，分别显示 fresh/held、`timestamp_ms` 和 `received_ms`，腕部 `position_m` 使用米、`quaternion_xyzw` 按 x/y/z/w 排列。`emf` 通过只读 `emf()` 通道读取 Helix 手套未经融合的手部与腕部电磁定位位姿（`GlovePose`）；非 Helix 设备返回能力不支持错误。
 
 ```bash
 ./build/imu --port /dev/your-glove --side left
@@ -211,7 +208,7 @@ IMU 示例以 `angular_velocity_rad_s` 显示 Helix 角速度（rad/s），以 `
 
 ## 独立动作质量检查
 
-安装 Glove 2.0.0 及后续正式版的配套 Core、Glove 包，连接手套或 Receiver 后运行：
+连接手套或 Receiver 后运行：
 
 ```bash
 ./build/capture_quality --port /dev/your-glove --side left --stage open

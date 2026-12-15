@@ -2,7 +2,7 @@
 
 `src/` 目录存放可以直接运行的示例源码，不存放 SDK 自身的实现代码。
 
-本目录提供可直接运行的 Python 客户示例，覆盖设备发现、手套姿态、IMU 原始数据、
+本目录提供可直接运行的 Python 客户示例，覆盖设备发现、手套姿态、IMU 角速度与加速度、
 目标手输出、运行模式、触觉反馈以及采集与标定。
 可运行的示例源码统一位于 `src/` 目录。
 
@@ -48,16 +48,9 @@ python -m pip install qnbot-sdk-glove
 
 ## 无硬件设备选择示例
 
-`device_selection.py` 使用 Glove **1.5.0** 及配套 Core **1.5.0**。
-建议先创建独立虚拟环境，再安装当前配套版本：
+安装 `qnbot-sdk-glove` 后直接运行：
 
 ```bash
-python -m venv .venv-selection
-# macOS / Linux
-source .venv-selection/bin/activate
-# Windows PowerShell 使用 .venv-selection\Scripts\Activate.ps1
-python -m pip install qnbot-sdk-glove==1.5.0
-python -m pip check
 python src/device_selection.py
 ```
 
@@ -89,11 +82,11 @@ python src/quick_start.py
 | `external_input_manual_update.py` | 否 | 是 | 由应用提供手套帧，并由应用手动更新 |
 | `skeleton.py` | 是 | 否 | 读取手部骨骼数据 |
 | `subscription_config.py` | 是 | 否 | 选择最新值或有界 FIFO，并限制订阅交付频率 |
-| `algorithm_configuration.py` | 是 | 是 | 使用已有骨长配置和算法参数覆盖文件 |
+| `algorithm_configuration.py` | 是 | 是 | 使用骨长配置、算法参数覆盖文件或离线标定档案 |
 | `quick_start.py` | 是 | 否 | 零参数读取单只手套姿态 |
 | `time_sync.py` | 是 | 否 | 在后台运行并定期使用外部时间源提供的 Unix 毫秒时间同步 Glove 时钟后读取姿态 |
-| `imu.py` | 是 | 否 | 读取手套的带单位 IMU 数据 |
-| `emf.py` | 是，支持 EMF 的手套 | 否 | 读取与 pose 配对的原始 EMF 矩阵和实际通道信息 |
+| `imu.py` | 是 | 否 | 读取角速度（rad/s）与加速度（m/s²） |
+| `emf.py` | 是，Helix 手套 | 否 | 读取 Helix 未经融合的电磁定位位姿（手部与腕部） |
 | `manual_runtime.py` | 是 | 是 | 由应用控制每次更新 |
 | `foreground_runtime.py` | 是 | 是 | 在当前线程持续运行 |
 | `background_runtime.py` | 是 | 是 | 在后台运行并主动停止 |
@@ -110,7 +103,7 @@ python src/quick_start.py
 ## 常用命令
 
 ```bash
-python src/device_selection.py  # 需先安装上面指定的兼容版本
+python src/device_selection.py
 python src/discover_gloves.py
 python src/external_input_run_background.py --package-id <package-id>
 python src/external_input_manual_update.py --package-id <package-id>
@@ -171,7 +164,7 @@ python src/host_capture_calibration.py \
 - 找不到手套：确认设备连接、串口未被占用，先运行 `discover_gloves.py`。
 - 找不到算法包：通过 CLI 安装匹配的产品算法包，并检查 `--package-id`。
 - 没有目标手输出：按终端提示完成标定；外部输入示例在标定期间持续推帧。
-- 终端提示不可用：在交互式终端运行，或选择 `--capture-interaction external`。
+- 终端提示不可用：在交互式终端运行，或在自有应用中改用外部采集交互模式（`external`）接管确认。
 
 ## 有线和无线共用示例
 
@@ -185,9 +178,13 @@ python src/device_info.py --side right
 
 `device_info` 输出 SN、手别、型号、固件和 `transport_type`；`device_lifecycle` 演示两只手套独立启停，参数见上面的常用命令。
 
-## 多路 IMU 与原始 EMF
+## 多路 IMU 与未融合电磁位姿
 
-IMU 示例以 `angular_velocity_rad_s` 显示 Helix 角速度（rad/s），以 `acceleration_mps2` 显示加速度（m/s²），普通手套输出原始计数；缺失向量与有效零值分开显示。示例同时订阅手部和腕部位姿，分别显示 fresh/held、`timestamp_ms` 和 `received_ms`，腕部 `position_m` 使用米、`quaternion_xyzw` 按 x/y/z/w 排列。`emf.py` 输出原始 EMF 矩阵和通道信息，不需要目标手算法包。
+使用直接提供物理向量的配套 SDK。Pro 和 Nano 通过 USB 串口读取姿态 JSON 中的 IMU。无线连接需使用支持同手姿态与 IMU 组合输出的固件，将 `--port` 指向 Receiver，并用 `--side` 选择手套。
+
+每个传感器显示 `angular_velocity_rad_s`（rad/s）和 `acceleration_mps2`（m/s²），并输出可选的磁力计 `magnetometer`（uT）。读数仅经过单位换算，保留传感器噪声和偏差。无效板载样本的两个向量均显示为 `None`，有效零值显示为数值。
+
+示例同时订阅手部和腕部位姿，分别显示 fresh/held、`timestamp_ms` 和 `received_ms`，腕部 `position_m` 使用米、`quaternion_xyzw` 按 x/y/z/w 排列。`emf.py` 通过只读 `emf()` 通道读取 Helix 手套未经融合的手部与腕部电磁定位位姿（`GlovePose`）；非 Helix 设备返回能力不支持错误。
 
 ```bash
 python src/imu.py --port /dev/your-glove --side left
@@ -196,7 +193,7 @@ python src/emf.py --port /dev/your-glove --side right
 
 ## 独立手势检查
 
-安装 Glove 2.0.0 及后续正式版的配套 Core、Glove 包，连接手套或 Receiver 后运行：
+连接手套或 Receiver 后运行：
 
 ```bash
 python src/capture_quality.py --port /dev/your-glove --side left --stage open

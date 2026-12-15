@@ -4,11 +4,13 @@
 #include <qnbot/glove.hpp>
 
 #include <cmath>
+#include <cstdint>
 #include <cstdlib>
 #include <iostream>
 #include <optional>
 #include <stdexcept>
 #include <string>
+#include <utility>
 
 namespace example {
 
@@ -29,6 +31,7 @@ enum class SerialExample {
     foreground,
     haptics,
     imu,
+    emf,
 };
 
 inline void validate_no_options(int argc, char** argv) {
@@ -110,8 +113,9 @@ inline qnbot::Side parse_side(const std::string& text) {
 inline SerialOptions parse_serial_options(int argc, char** argv,
                                           SerialExample example) {
     SerialOptions options;
-    const bool requires_algorithm =
-        example != SerialExample::haptics && example != SerialExample::imu;
+    const bool requires_algorithm = example != SerialExample::haptics &&
+                                    example != SerialExample::imu &&
+                                    example != SerialExample::emf;
     for (int index = 1; index < argc; ++index) {
         const std::string argument = argv[index];
         if (argument == "--port") {

@@ -24,6 +24,8 @@ int main(int argc, char** argv) {
         auto bone_usage = qnbot::BoneConfigUsage::auto_detect;
         std::string bone_option = "auto";
         std::optional<std::string> algorithm_config_path;
+        std::optional<std::string> import_calibration_path;
+        std::optional<std::string> export_calibration_path;
         std::optional<std::string> calibration_key;
         std::optional<std::string> target_name;
         std::optional<std::string> key_output;
@@ -43,6 +45,10 @@ int main(int argc, char** argv) {
                 operator_id = value;
             else if (option == "--algorithm-config-path")
                 algorithm_config_path = value;
+            else if (option == "--import-calibration")
+                import_calibration_path = value;
+            else if (option == "--export-calibration")
+                export_calibration_path = value;
             else if (option == "--calibration-key")
                 calibration_key = value;
             else if (option == "--target-name")
@@ -83,6 +89,16 @@ int main(int argc, char** argv) {
             },
         };
         config.targets.push_back(target);
+        if (import_calibration_path) {
+            qnbot::CalibrationImportOptions import_options;
+            import_options.path = *import_calibration_path;
+            import_options.operator_id = operator_id;
+            const auto imported = qnbot::import_calibration(import_options);
+            std::cout << "imported calibration archive: entries="
+                      << imported.entries.size()
+                      << " operator=" << imported.operator_id
+                      << " sha256=" << imported.key_sha256 << '\n';
+        }
         qnbot::Sdk sdk(config);
         auto glove = sdk.glove();
         auto device = glove.device();
@@ -107,6 +123,15 @@ int main(int argc, char** argv) {
         glove.join();
         static_cast<void>(subscription);
         glove.close();
+        if (export_calibration_path) {
+            qnbot::CalibrationExportOptions export_options;
+            export_options.destination = *export_calibration_path;
+            export_options.operator_id = operator_id;
+            const auto archived = qnbot::export_calibration(export_options);
+            std::cout << "offline calibration archive saved: " << archived.path
+                      << " entries=" << archived.entries.size()
+                      << " sha256=" << archived.key_sha256 << '\n';
+        }
         std::cout << "algorithm configuration complete\n";
         return EXIT_SUCCESS;
     } catch (const std::exception& error) {

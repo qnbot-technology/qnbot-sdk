@@ -15,7 +15,12 @@ from qnbot_sdk import (
     TargetAlgorithm,
     TargetConfig,
 )
-from qnbot_sdk.glove import GloveConfig, HandJointCommand
+from qnbot_sdk.glove import (
+    GloveConfig,
+    HandJointCommand,
+    export_calibration,
+    import_calibration,
+)
 
 
 def print_output(sample: Sample[HandJointCommand]) -> None:
@@ -33,15 +38,21 @@ def main() -> None:
     arguments.add_argument("--side", choices=("left", "right"), required=True)
     arguments.add_argument("--package-id", required=True)
     arguments.add_argument("--operator-id", default="default")
-    arguments.add_argument(
-        "--source-name", help="Exact device name used when exporting the key"
-    )
+    arguments.add_argument("--source-name", help="Optional logical device name")
     arguments.add_argument(
         "--use-bone-config", choices=("auto", "true", "false"), default="auto"
     )
     arguments.add_argument("--algorithm-config-path")
     arguments.add_argument(
-        "--calibration-key", help="Complete key file for this target"
+        "--import-calibration",
+        help="Import a .qnbotkey calibration archive into local persistent storage before starting",
+    )
+    arguments.add_argument(
+        "--export-calibration",
+        help="Export persisted calibrations for --operator-id into a .qnbotkey archive after closing",
+    )
+    arguments.add_argument(
+        "--calibration-key", help="Complete key file for single-session replay"
     )
     arguments.add_argument(
         "--target-name", help="Exact exported target name; omit for unnamed key target"
@@ -60,6 +71,15 @@ def main() -> None:
         else (options.target_name or "configured_hand")
     )
     usage = {"auto": "auto", "true": True, "false": False}[options.use_bone_config]
+    if options.import_calibration:
+        imported = import_calibration(
+            options.import_calibration, operator_id=options.operator_id
+        )
+        print(
+            f"imported calibration archive: entries={len(imported.entries)} "
+            f"operator={imported.operator_id} sha256={imported.key_sha256}",
+            flush=True,
+        )
     sdk = Sdk(
         devices=(
             GloveConfig(
@@ -111,6 +131,15 @@ def main() -> None:
         glove.join()
     finally:
         glove.close()
+    if options.export_calibration:
+        archived = export_calibration(
+            options.export_calibration, operator_id=options.operator_id
+        )
+        print(
+            f"offline calibration archive saved: {archived.path} "
+            f"entries={len(archived.entries)} sha256={archived.key_sha256}",
+            flush=True,
+        )
     print("algorithm configuration complete")
 
 
