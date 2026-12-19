@@ -196,6 +196,39 @@ qnbot::CaptureSession capture_side(qnbot::GloveDevice& device,
                 throw std::runtime_error(
                     "capture confirmation is missing its request token");
             }
+            const auto status =
+                current->quality
+                    ? current->quality->status
+                    : qnbot::CaptureStageQualityStatus::unavailable;
+            if (status == qnbot::CaptureStageQualityStatus::rejected) {
+                std::string reason = "quality rejected";
+                if (current->quality && current->quality->feedback) {
+                    reason = !current->quality->feedback->reason_en.empty()
+                                 ? current->quality->feedback->reason_en
+                                 : current->quality->feedback->reason;
+                }
+                std::cout << device.source_id() << ": 窗口质量检测未通过："
+                          << reason << "；重新采集当前阶段\n";
+                // Production applications may instead call confirm(request_id)
+                // to accept this exact frozen window. Its result remains rejected.
+                session.retry(current->stage_id);
+                continue;
+            }
+            if (status == qnbot::CaptureStageQualityStatus::unavailable ||
+                status == qnbot::CaptureStageQualityStatus::error) {
+                const std::string message =
+                    current->quality && current->quality->diagnostic
+                        ? *current->quality->diagnostic
+                        : "未检测或检测失败，不能视为质检通过";
+                std::cout << device.source_id() << ": " << message
+                          << "；确认使用当前冻结窗口\n";
+                session.confirm(*snapshot.request_id);
+                continue;
+            }
+            if (status != qnbot::CaptureStageQualityStatus::passed) {
+                update_or_wait(glove);
+                continue;
+            }
             const auto plan_stage = std::find_if(
                 snapshot.plan.stages.begin(), snapshot.plan.stages.end(),
                 [&](const qnbot::CapturePlanStage& stage) {

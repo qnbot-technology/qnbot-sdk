@@ -23,7 +23,9 @@ import com.qnbot.sdk.glove.capture.CaptureConfig;
 import com.qnbot.sdk.glove.capture.CaptureControl;
 import com.qnbot.sdk.glove.capture.CaptureInteractionMode;
 import com.qnbot.sdk.glove.capture.CaptureProgress;
+import com.qnbot.sdk.glove.capture.CaptureQualityFeedback;
 import com.qnbot.sdk.glove.capture.CaptureSessionState;
+import com.qnbot.sdk.glove.capture.CaptureStageQualityStatus;
 import com.qnbot.sdk.glove.capture.CaptureStageState;
 import java.util.HashSet;
 import java.util.List;
@@ -132,10 +134,40 @@ public final class ExternalInputManualUpdate {
     captureProgress.latest().ifPresent(sample -> {
       var stage = sample.value.stage;
       if (stage.state == CaptureStageState.AWAITING_CONFIRMATION && stage.requestId != null
-          && !handledRequestIds.contains(stage.requestId)
-          && confirm.test(sourceName + " " + stage.prompt)) {
-        captureControl.confirm(stage.requestId);
-        handledRequestIds.add(stage.requestId);
+          && !handledRequestIds.contains(stage.requestId)) {
+        CaptureStageQualityStatus status = stage.quality == null
+            ? CaptureStageQualityStatus.UNAVAILABLE : stage.quality.status;
+        if (status == CaptureStageQualityStatus.REJECTED) {
+          CaptureQualityFeedback feedback =
+              stage.quality == null ? null : stage.quality.feedback;
+          String reason = feedback == null
+              ? "quality rejected"
+              : (feedback.reasonEn == null || feedback.reasonEn.isEmpty()
+                  ? feedback.reason : feedback.reasonEn);
+          System.out.println(sourceName + ": Capture window rejected: " + reason
+              + "; retrying the current stage");
+          // Production applications may instead call confirm to accept this exact frozen
+          // window. Its persisted quality result remains rejected.
+          captureControl.retry(stage.stageId);
+          handledRequestIds.add(stage.requestId);
+          return;
+        }
+        if (status == CaptureStageQualityStatus.UNAVAILABLE
+            || status == CaptureStageQualityStatus.ERROR) {
+          String message = stage.quality != null && stage.quality.diagnostic != null
+              ? stage.quality.diagnostic
+              : "quality assessment is unavailable or failed; it is not a pass";
+          System.out.println(sourceName + ": " + message
+              + "; confirming the current frozen window");
+          captureControl.confirm(stage.requestId);
+          handledRequestIds.add(stage.requestId);
+          return;
+        }
+        if (status == CaptureStageQualityStatus.PASSED
+            && confirm.test(sourceName + " " + stage.prompt)) {
+          captureControl.confirm(stage.requestId);
+          handledRequestIds.add(stage.requestId);
+        }
       }
     });
   }

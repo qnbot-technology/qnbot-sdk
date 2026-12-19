@@ -21,6 +21,7 @@ from qnbot_sdk.glove import (
     CalibrationProgress,
     CaptureProgress,
     CaptureSessionState,
+    CaptureStageQualityStatus,
     CaptureStageState,
     ExternalConnection,
     ExternalGloveFrame,
@@ -85,6 +86,40 @@ def handle_capture_prompt(
             and stage.request_id not in handled_request_ids
         ):
             prompt = stage.prompt_en or stage.prompt or "Continue capture"
+            quality = getattr(stage, "quality", None)
+            status = (
+                quality.status
+                if quality is not None
+                else CaptureStageQualityStatus.UNAVAILABLE
+            )
+            if status is CaptureStageQualityStatus.REJECTED:
+                feedback = quality.feedback if quality is not None else None
+                reason = (
+                    (feedback.reason_en or feedback.reason)
+                    if feedback is not None
+                    else "quality rejected"
+                )
+                print(f"{prompt}: 窗口质量检测未通过：{reason}；重新采集当前阶段")
+                # Production applications may instead call confirm to accept this
+                # exact frozen window; its quality result still remains rejected.
+                capture_control.retry(stage.stage_id)
+                handled_request_ids.add(stage.request_id)
+                return
+            if status in (
+                CaptureStageQualityStatus.UNAVAILABLE,
+                CaptureStageQualityStatus.ERROR,
+            ):
+                message = (
+                    quality.diagnostic
+                    if quality is not None and quality.diagnostic
+                    else "未检测或检测失败，不能视为质检通过"
+                )
+                print(f"{prompt}: {message}；确认使用当前冻结窗口")
+                capture_control.confirm(stage.request_id)
+                handled_request_ids.add(stage.request_id)
+                return
+            if status != CaptureStageQualityStatus.PASSED:
+                return
             answer = input(f"{prompt} [Y/n]: ").strip().lower()
             if answer in ("", "y", "yes"):
                 capture_control.confirm(stage.request_id)

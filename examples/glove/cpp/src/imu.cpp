@@ -61,12 +61,13 @@ void print_imu(const qnbot::Sample<qnbot::GloveImu>& sample) {
     const auto& mag = sample.value.payload.magnetometer;
     if (!mag) {
         std::cout << "magnetometer absent\n";
-    } else if (mag->valid && mag->x && mag->y && mag->z) {
-        std::cout << "magnetometer valid=true units=" << mag->units
-                  << " field=[" << *mag->x << ", " << *mag->y << ", " << *mag->z
-                  << "]\n";
+    } else if (mag->x && mag->y && mag->z) {
+        std::cout << "magnetometer valid=" << (mag->valid ? "true" : "false")
+                  << " units=" << mag->units << " field=[" << *mag->x << ", "
+                  << *mag->y << ", " << *mag->z << "]\n";
     } else {
-        std::cout << "magnetometer valid=false units=" << mag->units << "\n";
+        std::cout << "magnetometer valid=" << (mag->valid ? "true" : "false")
+                  << " units=" << mag->units << " field=none\n";
     }
 }
 

@@ -24,10 +24,12 @@ import com.qnbot.sdk.glove.calibration.CalibrationSession;
 import com.qnbot.sdk.glove.calibration.CalibrationSessionSnapshot;
 import com.qnbot.sdk.glove.calibration.CalibrationSessionState;
 import com.qnbot.sdk.glove.capture.CaptureControlAction;
+import com.qnbot.sdk.glove.capture.CaptureQualityFeedback;
 import com.qnbot.sdk.glove.capture.CaptureSession;
 import com.qnbot.sdk.glove.capture.CaptureSessionSnapshot;
 import com.qnbot.sdk.glove.capture.CaptureSessionState;
 import com.qnbot.sdk.glove.capture.CaptureStageProgress;
+import com.qnbot.sdk.glove.capture.CaptureStageQualityStatus;
 import com.qnbot.sdk.glove.capture.CaptureStageState;
 import java.util.ArrayList;
 import java.util.HashSet;
@@ -187,10 +189,41 @@ public final class HostCaptureCalibration {
           for (CaptureStageProgress stage : snapshot.stageProgress) {
             if (stage.stageId.equals(snapshot.currentStage)
                 && stage.state == CaptureStageState.AWAITING_CONFIRMATION) {
-              if (confirm.test(device.name() + " " + stage.prompt)) {
+              CaptureStageQualityStatus status = stage.quality == null
+                  ? CaptureStageQualityStatus.UNAVAILABLE : stage.quality.status;
+              if (status == CaptureStageQualityStatus.REJECTED) {
+                CaptureQualityFeedback feedback =
+                    stage.quality == null ? null : stage.quality.feedback;
+                String reason = feedback == null
+                    ? "quality rejected"
+                    : (feedback.reasonEn == null || feedback.reasonEn.isEmpty()
+                        ? feedback.reason : feedback.reasonEn);
+                System.out.println(device.name()
+                    + ": Capture window rejected by quality assessment: " + reason
+                    + "; retrying the current stage");
+                // Production applications may instead call confirm(requestId) to accept
+                // this exact frozen window. Its persisted quality result remains rejected.
+                capture.retry(stage.stageId);
+                confirmed.add(snapshot.requestId);
+                break;
+              }
+              if (status == CaptureStageQualityStatus.UNAVAILABLE
+                  || status == CaptureStageQualityStatus.ERROR) {
+                String message = stage.quality != null && stage.quality.diagnostic != null
+                    ? stage.quality.diagnostic
+                    : "quality assessment is unavailable or failed; it is not a pass";
+                System.out.println(device.name() + ": " + message
+                    + "; confirming the current frozen window");
+                capture.confirm(snapshot.requestId);
+                confirmed.add(snapshot.requestId);
+                break;
+              }
+              if (status == CaptureStageQualityStatus.PASSED
+                  && confirm.test(device.name() + " " + stage.prompt)) {
                 capture.confirm(snapshot.requestId);
                 confirmed.add(snapshot.requestId);
               }
+              break;
             }
           }
         }
