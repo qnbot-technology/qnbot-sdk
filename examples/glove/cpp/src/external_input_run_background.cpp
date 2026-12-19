@@ -45,6 +45,40 @@ void handle_capture_prompt(
         if (stage.state == qnbot::CaptureStageState::awaiting_confirmation &&
             stage.request_id &&
             handled_request_ids.count(*stage.request_id) == 0) {
+            const auto status =
+                stage.quality ? stage.quality->status
+                              : qnbot::CaptureStageQualityStatus::unavailable;
+            if (status == qnbot::CaptureStageQualityStatus::rejected) {
+                std::string reason = "quality rejected";
+                if (stage.quality && stage.quality->feedback) {
+                    reason = !stage.quality->feedback->reason_en.empty()
+                                 ? stage.quality->feedback->reason_en
+                                 : stage.quality->feedback->reason;
+                }
+                std::cout << (stage.prompt_en ? *stage.prompt_en : stage.prompt)
+                          << ": Capture window rejected: " << reason
+                          << "; retrying the current stage\n";
+                // Production applications may instead call confirm to accept this
+                // exact frozen window. Its persisted quality result remains rejected.
+                capture_control.retry(stage.stage_id);
+                handled_request_ids.insert(*stage.request_id);
+                return;
+            }
+            if (status == qnbot::CaptureStageQualityStatus::unavailable ||
+                status == qnbot::CaptureStageQualityStatus::error) {
+                const std::string message =
+                    stage.quality && stage.quality->diagnostic
+                        ? *stage.quality->diagnostic
+                        : "quality assessment is unavailable or failed; it is "
+                          "not a pass";
+                std::cout << (stage.prompt_en ? *stage.prompt_en : stage.prompt)
+                          << ": " << message
+                          << "; confirming the current frozen window\n";
+                capture_control.confirm(*stage.request_id);
+                handled_request_ids.insert(*stage.request_id);
+                return;
+            }
+            if (status != qnbot::CaptureStageQualityStatus::passed) return;
             std::cout << (stage.prompt_en ? *stage.prompt_en : stage.prompt)
                       << " [Y/n]: ";
             std::string answer;

@@ -42,7 +42,7 @@ QuickStart.run(context, transport);
 | `glove/foreground_runtime` | [ForegroundRuntime.java](src/main/java/com/qnbot/examples/ForegroundRuntime.java) | `port`、`side`、`packageId` | 在调用线程持续推进并读取目标输出 |
 | `glove/haptics` | [Haptics.java](src/main/java/com/qnbot/examples/Haptics.java) | `port`、`side`、`holdSeconds` | 设置触觉并清除 |
 | `glove/host_capture_calibration` | [HostCaptureCalibration.java](src/main/java/com/qnbot/examples/HostCaptureCalibration.java) | `leftPort`、`rightPort`、`packageIds`、`selectedPackageId`、`force`、`confirm`、`cancelled` | 显式完成左右手采集与标定并读取新输出 |
-| `glove/emf` | [Emf.java](src/main/java/com/qnbot/examples/Emf.java) | `port`、`side` | 读取 Helix 未经融合的电磁定位位姿（手部与腕部） |
+| `glove/emf` | [Emf.java](src/main/java/com/qnbot/examples/Emf.java) | `port`、`side` | 读取设备上报的原始位姿（SDK 处理前，手部及可选腕部） |
 | `glove/imu` | [Imu.java](src/main/java/com/qnbot/examples/Imu.java) | `port`、`side` | 读取角速度（rad/s）与加速度（m/s²） |
 | `glove/manual_runtime` | [ManualRuntime.java](src/main/java/com/qnbot/examples/ManualRuntime.java) | `port`、`side`、`packageId`、`updates` | 由应用控制每次更新 |
 | `glove/pressure` | [Pressure.java](src/main/java/com/qnbot/examples/Pressure.java) | `port` | 读取 460 个原始压感值和 kPa 估计（仅 HMP-MX 提供） |
@@ -66,9 +66,9 @@ QuickStart.run(context, transport);
 
 算法用例的 `packageId` 使用目标应用中已准备、与 Android SDK 匹配的真实算法包。通过产品交付说明中的 QnBot CLI 准备算法；桌面算法安装与 Android 应用运行条件需要分别准备。
 
-普通运行、配置、调试和骨骼用例使用 SDK 默认的采集策略，不自行处理采集提示。算法示例假定产品要求的采集与标定已经完成；首次准备请使用 `host_capture_calibration`，把 `confirm` 接到应用 UI，或按产品交付流程先完成算法准备。`host_capture_calibration` 先完成左右手采集，再选择目标并执行标定，是这个显式流程的完整示例。`packageIds` 为空时使用内置 Skeleton；多个包时用 `selectedPackageId` 选定一个，`force` 请求重新采集。`cancelled` 停止当前采集或标定，取消以 `CancellationException` 报告。
+普通运行、配置、调试和骨骼用例使用 SDK 默认的采集策略。算法示例假定产品要求的采集与标定已经完成；首次准备请使用 `host_capture_calibration`，把 `confirm` 接到应用 UI，或按产品交付流程先完成算法准备。`host_capture_calibration` 使用显式创建的 CaptureSession，每个阶段激活后立即采集；收满并完成内部质量检测后出现确认提示。示例对 `passed` 显示确认提示，对 `rejected` 显示原因后调用 `retry`，对 `unavailable` / `error` 明确提示未检测或检测失败后确认当前冻结窗口；生产应用也可以在 `rejected` 时确认接受该窗口，结果仍保留为 `rejected`。`packageIds` 为空时使用内置 Skeleton；多个包时用 `selectedPackageId` 选定一个，`force` 请求重新采集。`cancelled` 停止当前采集或标定，取消以 `CancellationException` 报告。
 
-两个 `external_input` 示例由应用提供帧，因此也由应用决定采集交互。`captureConfig` 使用已有 `CaptureConfig`：`new CaptureConfig()` 保留 SDK 的 `AUTO_TERMINAL` 交互；普通 Android App 没有终端输入时显式选择 `EXTERNAL`，并填写所选 `operatorId`。`confirm` 是非阻塞 `Predicate<String>`：展示提示并读取已记录的 UI 输入，已确认返回 `true`，尚未输入返回 `false`，不要等待用户。`AUTO_TERMINAL` 不调用 `confirm`。`frames` 传 `null` 时使用文件内的合成五指帧；需要真实输入时传非阻塞 `Supplier<ExternalGloveFrame>`，返回五指帧或在输入结束时返回 `null`，时间戳每帧增加 10 毫秒。
+两个 `external_input` 示例由应用提供帧。`captureConfig` 使用已有 `CaptureConfig`：`new CaptureConfig()` 保留 SDK 的 `AUTO_TERMINAL` 交互，在有终端控制台时输入 `y` 开始采集，可选阶段可在准备提示输入 `n` 跳过；`passed`、`unavailable` 和 `error` 显示真实结果后自动接受，`rejected` 显示原因并等待 `r/y`，应用不额外调用 `confirm`。`CaptureConfig` 的 `terminalCollectionTimeoutMs` 默认为 `10000`，`0` 关闭终端采集超时。普通 Android App 没有终端输入时显式选择 `EXTERNAL`，并填写所选 `operatorId`。在 `EXTERNAL` 模式下，`confirm` 是非阻塞 `Predicate<String>`：展示提示并读取已记录的 UI 输入，已确认返回 `true`，尚未输入返回 `false`，不要等待用户。`frames` 传 `null` 时使用文件内的合成五指帧；需要真实输入时传非阻塞 `Supplier<ExternalGloveFrame>`，返回五指帧或在输入结束时返回 `null`，时间戳每帧增加 10 毫秒。
 
 `algorithm_configuration` 的 `boneConfigMode` 使用 `AUTO`、`ENABLED` 或 `DISABLED`；`algorithmConfigPath` 传算法支持的可读配置文件路径，不指定时传 `null`。传入 `calibrationKeyPath` 可直接回放已导出的完整标定钥匙，传入 `keyOutput` 可在产生有效输出后调用 `device.exportCalibration` 导出本次生效的标定钥匙。需要导入算法包时，在工作线程调用 `importAlgorithmArchive`，再调用 `run`。骨长准备和导出见产品文档与 CLI。
 
@@ -110,6 +110,8 @@ kPa 是依据手掌汇总气压测量得到的估计，未逐点标定，不是�
 
 路径和命令变化见 [变更记录](../../../CHANGELOG.md)。
 
-## 未融合电磁位姿（EMF）
+## 原始位姿（EMF）
 
-调用 `Emf.run(context, transport, port, side)`，订阅只读 `emf()` 通道读取 Helix 手套未经融合的手部与腕部电磁定位位姿（`GlovePose`），输出 fresh/held、时间戳、指尖数量、腕部米制位置与 `xyzw` 四元数以及可选的 `emfTime`。非 Helix 设备返回能力不支持错误。
+调用 `Emf.run(context, transport, port, side)`，订阅只读 `emf()` 通道读取设备上报的原始位姿（SDK 处理前，`GlovePose` 含手部及可选腕部），输出 fresh/held、时间戳、指尖数量、腕部米制位置与 `xyzw` 四元数以及可选的 `emfTime`。`emf()` 不限制手套型号；设备未上报的分量保持缺失，尚无位姿时不产生样本。
+
+Imu 示例分别显示角速度、加速度及可选磁力计（uT）。`valid` 是独立参考标记，完整三轴即使 `valid=false` 也显示实际数值；不完整向量显示 `null`，零值保持数值。

@@ -65,9 +65,11 @@ public final class Telemetry {
   }
 
   private static void printPose(String label, long sequence, GloveHandPose hand) {
+    var thumb = hand == null ? null : hand.fingertips.get(GloveFinger.THUMB);
+    var index = hand == null ? null : hand.fingertips.get(GloveFinger.INDEX);
     System.out.println(label + " sequence=" + sequence
-        + " thumb=" + hand.fingertips.get(GloveFinger.THUMB).position
-        + " index=" + hand.fingertips.get(GloveFinger.INDEX).position);
+        + " thumb=" + (thumb == null ? "missing" : thumb.position)
+        + " index=" + (index == null ? "missing" : index.position));
   }
 
   private static void printStatus(String label, GloveStatus status) {

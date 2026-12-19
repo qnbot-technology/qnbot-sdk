@@ -45,14 +45,15 @@ def main() -> None:
     arguments.add_argument("--algorithm-config-path")
     arguments.add_argument(
         "--import-calibration",
-        help="Import a .qnbotkey calibration archive into local persistent storage before starting",
+        help="Import a .qnbot calibration profile (or legacy .qnbotkey archive) into local persistent storage before starting",
     )
     arguments.add_argument(
         "--export-calibration",
-        help="Export persisted calibrations for --operator-id into a .qnbotkey archive after closing",
+        help="Export persisted operator data for --operator-id into a .qnbot profile after closing",
     )
     arguments.add_argument(
-        "--calibration-key", help="Complete key file for single-session replay"
+        "--calibration-key",
+        help="Calibration .qnbot profile (or legacy .qnbotkey file) for single-session replay",
     )
     arguments.add_argument(
         "--target-name", help="Exact exported target name; omit for unnamed key target"

@@ -17,6 +17,7 @@ from qnbot_sdk.glove import (
     CalibrationSessionState,
     CaptureSession,
     CaptureSessionState,
+    CaptureStageQualityStatus,
     CaptureStageState,
     Glove,
     GloveConfig,
@@ -126,6 +127,43 @@ def capture_side(
             if snapshot.request_id is None:
                 session.cancel()
                 raise RuntimeError("capture confirmation is missing its request token")
+            quality = getattr(current, "quality", None)
+            status = (
+                quality.status
+                if quality is not None
+                else CaptureStageQualityStatus.UNAVAILABLE
+            )
+            if status is CaptureStageQualityStatus.REJECTED:
+                feedback = quality.feedback if quality is not None else None
+                reason = (
+                    (feedback.reason_en or feedback.reason)
+                    if feedback is not None
+                    else "quality rejected"
+                )
+                print(
+                    f"{device.source_id}: 窗口质量检测未通过：{reason}；重新采集当前阶段"
+                )
+                # Production applications may instead call confirm(request_id) to
+                # accept this exact frozen window. Its persisted result remains rejected.
+                session.retry(current.stage_id)
+                continue
+            if status in (
+                CaptureStageQualityStatus.UNAVAILABLE,
+                CaptureStageQualityStatus.ERROR,
+            ):
+                message = (
+                    quality.diagnostic
+                    if quality is not None and quality.diagnostic
+                    else "未检测或检测失败，不能视为质检通过"
+                )
+                print(f"{device.source_id}: {message}；确认使用当前冻结窗口")
+                session.confirm(snapshot.request_id)
+                continue
+            if status != CaptureStageQualityStatus.PASSED:
+                update = glove.update()
+                if update.sleep() is SleepResult.NO_TASKS:
+                    time.sleep(0.01)
+                continue
             prompt = (
                 next(
                     (
