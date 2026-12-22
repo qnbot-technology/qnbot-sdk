@@ -23,9 +23,11 @@ import com.qnbot.sdk.glove.capture.CaptureControl;
 import com.qnbot.sdk.glove.capture.CaptureInteractionMode;
 import com.qnbot.sdk.glove.capture.CaptureProgress;
 import com.qnbot.sdk.glove.capture.CaptureSessionState;
+import com.qnbot.sdk.glove.capture.CaptureStageQualityReport;
 import com.qnbot.sdk.glove.capture.CaptureStageState;
 import java.util.HashSet;
 import java.util.List;
+import java.util.Locale;
 import java.util.Set;
 import java.util.function.BooleanSupplier;
 import java.util.function.Predicate;
@@ -125,16 +127,38 @@ public final class ExternalInputRunBackground {
     });
   }
 
+  private static String formatPrompt(String basePrompt, CaptureStageQualityReport quality) {
+    if (quality == null) {
+      return basePrompt;
+    }
+    String detail = null;
+    if (quality.feedback != null) {
+      detail = quality.feedback.reasonEn != null && !quality.feedback.reasonEn.isEmpty()
+          ? quality.feedback.reasonEn
+          : quality.feedback.reason;
+    } else if (quality.diagnostic != null && !quality.diagnostic.isEmpty()) {
+      detail = quality.diagnostic;
+    }
+    String status = quality.status.name().toLowerCase(Locale.ROOT);
+    if (detail != null && !detail.isEmpty()) {
+      return basePrompt + " [quality=" + status + ": " + detail + "]";
+    }
+    return basePrompt + " [quality=" + status + "]";
+  }
+
   private static void handleCapturePrompt(ReadChannel<CaptureProgress> captureProgress,
       CaptureControl captureControl, Set<String> handledRequestIds, Predicate<String> confirm,
       String sourceName) {
     captureProgress.latest().ifPresent(sample -> {
       var stage = sample.value.stage;
       if (stage.state == CaptureStageState.AWAITING_CONFIRMATION && stage.requestId != null
-          && !handledRequestIds.contains(stage.requestId)
-          && confirm.test(sourceName + " " + stage.prompt)) {
-        captureControl.confirm(stage.requestId);
-        handledRequestIds.add(stage.requestId);
+          && !handledRequestIds.contains(stage.requestId)) {
+        String prompt = stage.promptEn != null && !stage.promptEn.isEmpty()
+            ? stage.promptEn : stage.prompt;
+        if (confirm.test(formatPrompt(sourceName + " " + prompt, stage.quality))) {
+          captureControl.confirm(stage.requestId);
+          handledRequestIds.add(stage.requestId);
+        }
       }
     });
   }

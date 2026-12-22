@@ -20,12 +20,14 @@ def print_imu(sample: Sample[GloveImu]) -> None:
     mag = sample.value.payload.magnetometer
     if mag is None:
         print("magnetometer absent")
-    elif mag.valid and mag.x is not None and mag.y is not None and mag.z is not None:
+    elif mag.x is not None and mag.y is not None and mag.z is not None:
         print(
-            f"magnetometer valid=true units={mag.units} field=[{mag.x}, {mag.y}, {mag.z}]"
+            f"magnetometer valid={str(mag.valid).lower()} units={mag.units} field=[{mag.x}, {mag.y}, {mag.z}]"
         )
     else:
-        print(f"magnetometer valid=false units={mag.units}")
+        print(
+            f"magnetometer valid={str(mag.valid).lower()} units={mag.units} field=None"
+        )
 
 
 def print_pose(sample: Sample[GlovePose]) -> None:

@@ -62,7 +62,10 @@ int main(int argc, char** argv) {
                      {qnbot::GloveFinger::thumb, qnbot::GloveFinger::index,
                       qnbot::GloveFinger::middle, qnbot::GloveFinger::ring,
                       qnbot::GloveFinger::pinky}) {
-                    valid = valid && hand.raw_valid_mask.at(finger) &&
+                    valid = valid && hand.fingertips.count(finger) != 0 &&
+                            hand.raw_valid_mask.count(finger) != 0 &&
+                            hand.held_mask.count(finger) != 0 &&
+                            hand.raw_valid_mask.at(finger) &&
                             !hand.held_mask.at(finger);
                 }
                 if (!valid) {

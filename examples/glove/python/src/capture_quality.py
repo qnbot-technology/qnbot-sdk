@@ -56,7 +56,9 @@ def collect_window(
         if hand is None or not hand.fresh:
             continue
         if any(
-            not hand.raw_valid_mask[finger] or hand.held_mask[finger]
+            finger not in hand.fingertips
+            or not hand.raw_valid_mask.get(finger, False)
+            or hand.held_mask.get(finger, True)
             for finger in GloveFinger
         ):
             window.clear()

@@ -28,12 +28,14 @@ import com.qnbot.sdk.glove.capture.CaptureSession;
 import com.qnbot.sdk.glove.capture.CaptureSessionSnapshot;
 import com.qnbot.sdk.glove.capture.CaptureSessionState;
 import com.qnbot.sdk.glove.capture.CaptureStageProgress;
+import com.qnbot.sdk.glove.capture.CaptureStageQualityReport;
 import com.qnbot.sdk.glove.capture.CaptureStageState;
 import java.util.ArrayList;
 import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
@@ -187,10 +189,13 @@ public final class HostCaptureCalibration {
           for (CaptureStageProgress stage : snapshot.stageProgress) {
             if (stage.stageId.equals(snapshot.currentStage)
                 && stage.state == CaptureStageState.AWAITING_CONFIRMATION) {
-              if (confirm.test(device.name() + " " + stage.prompt)) {
+              String prompt = stage.promptEn != null && !stage.promptEn.isEmpty()
+                  ? stage.promptEn : stage.prompt;
+              if (confirm.test(formatPrompt(device.name() + " " + prompt, stage.quality))) {
                 capture.confirm(snapshot.requestId);
                 confirmed.add(snapshot.requestId);
               }
+              break;
             }
           }
         }
@@ -221,6 +226,25 @@ public final class HostCaptureCalibration {
         }
       }
     }
+  }
+
+  private static String formatPrompt(String basePrompt, CaptureStageQualityReport quality) {
+    if (quality == null) {
+      return basePrompt;
+    }
+    String detail = null;
+    if (quality.feedback != null) {
+      detail = quality.feedback.reasonEn != null && !quality.feedback.reasonEn.isEmpty()
+          ? quality.feedback.reasonEn
+          : quality.feedback.reason;
+    } else if (quality.diagnostic != null && !quality.diagnostic.isEmpty()) {
+      detail = quality.diagnostic;
+    }
+    String status = quality.status.name().toLowerCase(Locale.ROOT);
+    if (detail != null && !detail.isEmpty()) {
+      return basePrompt + " [quality=" + status + ": " + detail + "]";
+    }
+    return basePrompt + " [quality=" + status + "]";
   }
 
   private static void calibrate(GloveDevice device, Glove glove, CaptureSession capture,

@@ -44,11 +44,9 @@ def print_emf(sample: Sample[GlovePose]) -> None:
 
 def main() -> None:
     arguments = argparse.ArgumentParser(
-        description="Read unfused Helix magnetic positioning pose (EMF)"
+        description="Read reported glove pose before SDK processing (EMF)"
     )
-    arguments.add_argument(
-        "--port", required=True, help="Serial port for the Helix glove"
-    )
+    arguments.add_argument("--port", required=True, help="Serial port for the glove")
     arguments.add_argument(
         "--side",
         choices=(Side.LEFT.value, Side.RIGHT.value),
