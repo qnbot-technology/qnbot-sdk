@@ -86,7 +86,7 @@ python src/quick_start.py
 | `quick_start.py` | 是 | 否 | 零参数读取单只手套姿态 |
 | `time_sync.py` | 是 | 否 | 在后台运行并定期使用外部时间源提供的 Unix 毫秒时间同步 Glove 时钟后读取姿态 |
 | `imu.py` | 是 | 否 | 读取角速度（rad/s）与加速度（m/s²） |
-| `emf.py` | 是，Helix 手套 | 否 | 读取 Helix 未经融合的电磁定位位姿（手部与腕部） |
+| `emf.py` | 是，手套 | 否 | 读取设备上报的原始位姿（SDK 处理前，手部及可选腕部） |
 | `manual_runtime.py` | 是 | 是 | 由应用控制每次更新 |
 | `foreground_runtime.py` | 是 | 是 | 在当前线程持续运行 |
 | `background_runtime.py` | 是 | 是 | 在后台运行并主动停止 |
@@ -98,7 +98,7 @@ python src/quick_start.py
 | `host_capture_calibration.py` | 是，两只 | 否，可选目标包 | 完成左右手采集并保存、应用标定结果 |
 | `pressure.py` | 是，HMP-MX | 否 | 读取整帧压力摘要和所选点 |
 
-两个 external input 示例都需要显式提供 `--package-id`，并在终端提示期间持续推帧；需要应用接管提示时加 `--capture-interaction external`。
+两个 external input 示例都需要显式提供 `--package-id`，并在标定提示期间持续推帧。默认 `AUTO_TERMINAL` 在阶段准备时输入 `y` 开始（可选阶段可输入 `n` 跳过），收满后自动接受 `passed`/`unavailable`/`error`，仅在 `rejected` 时等待 `r/y`；`CaptureConfig(terminal_collection_timeout_ms=...)` 默认 10000 毫秒，设为 `0` 关闭。需要应用接管确认时加 `--capture-interaction external`，示例显示质检结果后由用户输入确认（`Y`）、重采（`r`）或取消（`n`）。
 
 ## 常用命令
 
@@ -148,6 +148,8 @@ python src/host_capture_calibration.py \
 数据。需要忽略这些可复用数据并重新采集时增加 `--force`。只标定 SDK 内置 Skeleton 时
 使用固定 ID：
 
+正式采集在阶段激活后立即收集完整帧；收满窗口并完成内部质量检测后，示例输出阶段状态与质检结果，由用户输入确认（`Enter`/`y`）、重采当前阶段（`r`）、切换阶段（`stage <id>`）或取消（`n`）。`confirm` 接受当前冻结窗口并保留实际质检结果。
+
 ```bash
 python src/host_capture_calibration.py \
   --package-id qnbot_hand.dynamic_openxr_hand
@@ -178,13 +180,15 @@ python src/device_info.py --side right
 
 `device_info` 输出 SN、手别、型号、固件和 `transport_type`；`device_lifecycle` 演示两只手套独立启停，参数见上面的常用命令。
 
-## 多路 IMU 与未融合电磁位姿
+## 多路 IMU 与原始位姿（EMF）
 
 使用直接提供物理向量的配套 SDK。Pro 和 Nano 通过 USB 串口读取姿态 JSON 中的 IMU。无线连接需使用支持同手姿态与 IMU 组合输出的固件，将 `--port` 指向 Receiver，并用 `--side` 选择手套。
 
-每个传感器显示 `angular_velocity_rad_s`（rad/s）和 `acceleration_mps2`（m/s²），并输出可选的磁力计 `magnetometer`（uT）。读数仅经过单位换算，保留传感器噪声和偏差。无效板载样本的两个向量均显示为 `None`，有效零值显示为数值。
+每个传感器显示 `angular_velocity_rad_s`（rad/s）和 `acceleration_mps2`（m/s²），并输出可选的磁力计 `magnetometer`（uT）。读数仅经过单位换算，保留传感器噪声和偏差。`valid` 仅作为有效性参考；即使 `valid=false`，本帧上报的向量仍保留，只有未上报的向量显示为 `None`，零值显示为数值。
 
-示例同时订阅手部和腕部位姿，分别显示 fresh/held、`timestamp_ms` 和 `received_ms`，腕部 `position_m` 使用米、`quaternion_xyzw` 按 x/y/z/w 排列。`emf.py` 通过只读 `emf()` 通道读取 Helix 手套未经融合的手部与腕部电磁定位位姿（`GlovePose`）；非 Helix 设备返回能力不支持错误。
+磁力计的 `valid` 与三轴是否存在分别显示：完整三轴即使标记为无效也显示实际 uT 数值（含零）；三轴不完整显示为空，不补零。加速度、角速度和磁力计各自缺失不遮蔽其他读数。
+
+示例同时订阅手部和腕部位姿，分别显示 fresh/held、`timestamp_ms` 和 `received_ms`，腕部 `position_m` 使用米、`quaternion_xyzw` 按 x/y/z/w 排列。`emf.py` 通过只读 `emf()` 通道读取设备上报的原始位姿（SDK 处理前，`GlovePose` 含手部及可选腕部）；`emf()` 不限制手套型号；设备未上报的分量保持缺失，尚无位姿时不产生样本。
 
 ```bash
 python src/imu.py --port /dev/your-glove --side left

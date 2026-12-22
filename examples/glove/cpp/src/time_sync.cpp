@@ -49,8 +49,18 @@ int main() {
         auto device = glove.device();
         const auto subscription = device.pose().subscribe(
             [](const qnbot::Sample<qnbot::GlovePose>& sample) {
+                if (!sample.value.payload.hand) {
+                    return;
+                }
                 const auto& fingertips = sample.value.payload.hand->fingertips;
-                const auto& index = fingertips.at(qnbot::GloveFinger::index);
+                const auto found = fingertips.find(qnbot::GloveFinger::index);
+                if (found == fingertips.end()) {
+                    std::cout << "pose sequence=" << sample.sequence
+                              << " fingertips=" << fingertips.size()
+                              << " index_position=missing\n";
+                    return;
+                }
+                const auto& index = found->second;
                 std::cout << "pose sequence=" << sample.sequence << ' ';
                 print_source_time(sample.source_time);
                 std::cout << " observed_at_ms=" << sample.observed_at

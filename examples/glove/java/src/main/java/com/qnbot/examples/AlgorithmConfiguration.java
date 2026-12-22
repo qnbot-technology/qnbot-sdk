@@ -40,13 +40,13 @@ public final class AlgorithmConfiguration {
     return new AlgorithmPackageManager(context, "glove").installFromArchive(selectedZip);
   }
 
-  /** Optional preparation before run(): import a .qnbotkey calibration archive into storage. */
+  /** Optional preparation before run(): import a .qnbot profile (or legacy .qnbotkey archive) into storage. */
   public static CalibrationImportResult importCalibrationArchive(
       Context context, Path archivePath, String operatorId) {
     return Calibration.importFile(context, archivePath, operatorId);
   }
 
-  /** Optional offline archive export after calibration: pack persisted records to .qnbotkey. */
+  /** Optional offline archive export after calibration: pack persisted operator data to .qnbot. */
   public static CalibrationArchiveInfo exportCalibrationArchive(
       Context context, Path destination, String operatorId) {
     return Calibration.exportFile(context, destination, operatorId);

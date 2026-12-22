@@ -35,11 +35,11 @@ public final class Imu {
         GloveMagnetometer mag = sample.value.payload.magnetometer;
         if (mag == null) {
           System.out.println("magnetometer absent");
-        } else if (mag.valid) {
-          System.out.println("magnetometer valid=true units=" + mag.units + " field=["
+        } else if (mag.x != null && mag.y != null && mag.z != null) {
+          System.out.println("magnetometer valid=" + mag.valid + " units=" + mag.units + " field=["
               + mag.x + ", " + mag.y + ", " + mag.z + "]");
         } else {
-          System.out.println("magnetometer valid=false units=" + mag.units);
+          System.out.println("magnetometer valid=" + mag.valid + " units=" + mag.units + " field=null");
         }
       });
       glove.start();

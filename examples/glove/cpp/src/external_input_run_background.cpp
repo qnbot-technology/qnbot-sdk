@@ -5,6 +5,7 @@
 #include <chrono>
 #include <cstdlib>
 #include <iostream>
+#include <optional>
 #include <thread>
 #include <unordered_set>
 
@@ -36,6 +37,38 @@ void check_preparation(
     }
 }
 
+const char* quality_status_name(qnbot::CaptureStageQualityStatus status) {
+    switch (status) {
+    case qnbot::CaptureStageQualityStatus::not_started: return "not_started";
+    case qnbot::CaptureStageQualityStatus::checking: return "checking";
+    case qnbot::CaptureStageQualityStatus::passed: return "passed";
+    case qnbot::CaptureStageQualityStatus::rejected: return "rejected";
+    case qnbot::CaptureStageQualityStatus::unavailable: return "unavailable";
+    case qnbot::CaptureStageQualityStatus::error: return "error";
+    }
+    return "unknown";
+}
+
+std::optional<std::string>
+format_quality(const std::optional<qnbot::CaptureStageQualityReport>& quality) {
+    if (!quality) return std::nullopt;
+    std::string detail;
+    if (quality->feedback) {
+        detail = !quality->feedback->reason_en.empty()
+                     ? quality->feedback->reason_en
+                     : quality->feedback->reason;
+    } else if (quality->diagnostic && !quality->diagnostic->empty()) {
+        detail = *quality->diagnostic;
+    }
+    std::string summary = quality_status_name(quality->status);
+    if (!detail.empty()) {
+        summary += " (";
+        summary += detail;
+        summary += ')';
+    }
+    return summary;
+}
+
 void handle_capture_prompt(
     const qnbot::ReadChannel<qnbot::CaptureProgress>& capture_progress,
     const qnbot::CaptureControl& capture_control,
@@ -45,13 +78,20 @@ void handle_capture_prompt(
         if (stage.state == qnbot::CaptureStageState::awaiting_confirmation &&
             stage.request_id &&
             handled_request_ids.count(*stage.request_id) == 0) {
-            std::cout << (stage.prompt_en ? *stage.prompt_en : stage.prompt)
-                      << " [Y/n]: ";
+            const std::string& prompt =
+                stage.prompt_en ? *stage.prompt_en : stage.prompt;
+            if (const auto quality = format_quality(stage.quality)) {
+                std::cout << prompt << ": quality=" << *quality << '\n';
+            }
+            std::cout << prompt << " [Y/r/n]: ";
             std::string answer;
             std::getline(std::cin, answer);
             if (answer.empty() || answer == "y" || answer == "Y" ||
                 answer == "yes" || answer == "YES") {
                 capture_control.confirm(*stage.request_id);
+            } else if (answer == "r" || answer == "R" || answer == "retry" ||
+                       answer == "RETRY") {
+                capture_control.retry(stage.stage_id);
             } else {
                 capture_control.cancel(*stage.request_id);
                 throw std::runtime_error("capture was cancelled");

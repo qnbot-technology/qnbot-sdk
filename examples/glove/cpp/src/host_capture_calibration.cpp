@@ -155,6 +155,38 @@ void update_or_wait(qnbot::Glove& glove) {
         std::this_thread::sleep_for(std::chrono::milliseconds(10));
 }
 
+const char* quality_status_name(qnbot::CaptureStageQualityStatus status) {
+    switch (status) {
+    case qnbot::CaptureStageQualityStatus::not_started: return "not_started";
+    case qnbot::CaptureStageQualityStatus::checking: return "checking";
+    case qnbot::CaptureStageQualityStatus::passed: return "passed";
+    case qnbot::CaptureStageQualityStatus::rejected: return "rejected";
+    case qnbot::CaptureStageQualityStatus::unavailable: return "unavailable";
+    case qnbot::CaptureStageQualityStatus::error: return "error";
+    }
+    return "unknown";
+}
+
+std::optional<std::string>
+format_quality(const std::optional<qnbot::CaptureStageQualityReport>& quality) {
+    if (!quality) return std::nullopt;
+    std::string detail;
+    if (quality->feedback) {
+        detail = !quality->feedback->reason_en.empty()
+                     ? quality->feedback->reason_en
+                     : quality->feedback->reason;
+    } else if (quality->diagnostic && !quality->diagnostic->empty()) {
+        detail = *quality->diagnostic;
+    }
+    std::string summary = quality_status_name(quality->status);
+    if (!detail.empty()) {
+        summary += " (";
+        summary += detail;
+        summary += ')';
+    }
+    return summary;
+}
+
 qnbot::CaptureSession capture_side(qnbot::GloveDevice& device,
                                    qnbot::Glove& glove,
                                    const std::vector<std::string>& package_ids,
@@ -218,9 +250,17 @@ qnbot::CaptureSession capture_side(qnbot::GloveDevice& device,
                         : "pending";
                 std::cout << "  " << stage.stage_id << ": " << state << '\n';
             }
-            std::cout << prompt << " [Enter / stage <id> / n]: ";
+            if (const auto quality = format_quality(current->quality)) {
+                std::cout << "  quality: " << *quality << '\n';
+            }
+            std::cout << prompt << " [Enter / r / stage <id> / n]: ";
             std::string answer;
             std::getline(std::cin, answer);
+            if (answer == "r" || answer == "R" || answer == "retry" ||
+                answer == "RETRY") {
+                session.retry(current->stage_id);
+                continue;
+            }
             if (answer.rfind("stage ", 0) == 0) {
                 const auto stage_id = answer.substr(6);
                 const auto selected = std::find_if(
@@ -238,7 +278,7 @@ qnbot::CaptureSession capture_side(qnbot::GloveDevice& device,
                 continue;
             }
             if (answer.empty() || answer == "confirm" || answer == "y" ||
-                answer == "yes") {
+                answer == "Y" || answer == "yes" || answer == "YES") {
                 session.confirm(*snapshot.request_id);
             } else {
                 session.cancel();

@@ -17,6 +17,7 @@ from qnbot_sdk.glove import (
     CalibrationSessionState,
     CaptureSession,
     CaptureSessionState,
+    CaptureStageQualityReport,
     CaptureStageState,
     Glove,
     GloveConfig,
@@ -72,6 +73,19 @@ def select_target(targets: tuple[tuple[str, str], ...]) -> str:
         if answer.isdigit() and 1 <= int(answer) <= len(targets):
             return targets[int(answer) - 1][1]
         print("enter one of the listed target numbers")
+
+
+def format_quality(quality: CaptureStageQualityReport | None) -> str | None:
+    if quality is None:
+        return None
+    detail: str | None = None
+    if quality.feedback is not None:
+        detail = quality.feedback.reason_en or quality.feedback.reason or None
+    elif quality.diagnostic:
+        detail = quality.diagnostic
+    if detail:
+        return f"{quality.status.value} ({detail})"
+    return quality.status.value
 
 
 def capture_side(
@@ -140,9 +154,15 @@ def capture_side(
             )
             for stage in snapshot.stage_progress:
                 print(f"  {stage.stage_id}: {stage.state.value}")
+            quality = format_quality(current.quality)
+            if quality is not None:
+                print(f"  quality: {quality}")
             answer = input(
-                f"{device.source_id} {prompt} [Enter / stage <id> / n]: "
+                f"{device.source_id} {prompt} [Enter / r / stage <id> / n]: "
             ).strip()
+            if answer.lower() in ("r", "retry"):
+                session.retry(current.stage_id)
+                continue
             if answer.startswith("stage "):
                 stage_id = answer[6:].strip()
                 if stage_id == snapshot.current_stage or not any(

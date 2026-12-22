@@ -21,6 +21,7 @@ from qnbot_sdk.glove import (
     CalibrationProgress,
     CaptureProgress,
     CaptureSessionState,
+    CaptureStageQualityReport,
     CaptureStageState,
     ExternalConnection,
     ExternalGloveFrame,
@@ -71,6 +72,19 @@ def check_preparation(
         raise RuntimeError(f"external input calibration failed: {message}")
 
 
+def format_quality(quality: CaptureStageQualityReport | None) -> str | None:
+    if quality is None:
+        return None
+    detail: str | None = None
+    if quality.feedback is not None:
+        detail = quality.feedback.reason_en or quality.feedback.reason or None
+    elif quality.diagnostic:
+        detail = quality.diagnostic
+    if detail:
+        return f"{quality.status.value} ({detail})"
+    return quality.status.value
+
+
 def handle_capture_prompt(
     capture_progress: ReadChannel[CaptureProgress],
     capture_control: CaptureControl,
@@ -85,9 +99,14 @@ def handle_capture_prompt(
             and stage.request_id not in handled_request_ids
         ):
             prompt = stage.prompt_en or stage.prompt or "Continue capture"
-            answer = input(f"{prompt} [Y/n]: ").strip().lower()
+            quality = format_quality(stage.quality)
+            if quality is not None:
+                print(f"{prompt}: quality={quality}")
+            answer = input(f"{prompt} [Y/r/n]: ").strip().lower()
             if answer in ("", "y", "yes"):
                 capture_control.confirm(stage.request_id)
+            elif answer in ("r", "retry"):
+                capture_control.retry(stage.stage_id)
             else:
                 capture_control.cancel(stage.request_id)
                 raise RuntimeError("external input capture was cancelled")

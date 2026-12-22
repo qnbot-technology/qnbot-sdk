@@ -13,7 +13,7 @@ import com.qnbot.sdk.glove.GloveHandPose;
 import com.qnbot.sdk.glove.GlovePosePayload;
 import com.qnbot.sdk.glove.GloveWristPose;
 
-/** Streams unfused Helix magnetic positioning pose samples from {@code device.emf()}. */
+/** Streams reported glove pose samples before SDK processing from {@code device.emf()}. */
 public final class Emf {
   private Emf() {}
 
