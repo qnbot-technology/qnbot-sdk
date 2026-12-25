@@ -165,6 +165,7 @@ public final class HostCaptureCalibration {
       long deadline = System.nanoTime() + 300_000_000_000L;
       Set<String> confirmed = new HashSet<>();
       long nextProgressAt = 0;
+      String lastPrompt = null;
       while (!cancelled.getAsBoolean()) {
         CaptureSessionSnapshot snapshot = capture.snapshot();
         if (snapshot.state == CaptureSessionState.COMPLETED) {
@@ -177,6 +178,21 @@ public final class HostCaptureCalibration {
             || snapshot.state == CaptureSessionState.CANCELLED) {
           throw new IllegalStateException(
               snapshot.failure == null ? "Capture stopped" : snapshot.failure.message);
+        }
+        for (CaptureStageProgress stage : snapshot.stageProgress) {
+          if (stage.stageId.equals(snapshot.currentStage)) {
+            if (stage.state == CaptureStageState.COLLECTING) {
+              String prompt = stage.promptEn != null && !stage.promptEn.isEmpty()
+                  ? stage.promptEn : stage.prompt;
+              if (!prompt.equals(lastPrompt)) {
+                System.out.println(device.name() + " " + prompt);
+                lastPrompt = prompt;
+              }
+            } else {
+              lastPrompt = null;
+            }
+            break;
+          }
         }
         if (System.nanoTime() >= nextProgressAt) {
           System.out.println(device.name() + " capture=" + snapshot.state + " stage="

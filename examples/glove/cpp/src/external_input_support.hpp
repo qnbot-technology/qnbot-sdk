@@ -6,6 +6,7 @@
 #include <qnbot/glove.hpp>
 
 #include <cstdint>
+#include <cstdlib>
 #include <optional>
 #include <stdexcept>
 #include <string>
@@ -17,7 +18,7 @@ inline qnbot::GloveNodePose node(double x, double y, double z) {
 }
 
 inline qnbot::ExternalGloveFrame frame(std::uint64_t step) {
-    const double offset = static_cast<double>(step) * 0.001;
+    const double offset = std::abs(static_cast<int>(step % 100) - 50) * 0.001;
     qnbot::ExternalGloveFrame result;
     result.thumb = node(0.01 + offset, 0.02, 0.03);
     result.index = node(0.02 + offset, 0.03, 0.04);

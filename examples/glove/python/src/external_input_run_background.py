@@ -39,7 +39,7 @@ def node(x: float, y: float, z: float) -> GloveNodePose:
 
 
 def frame(step: int) -> ExternalGloveFrame:
-    offset = step * 0.001
+    offset = abs(step % 100 - 50) * 0.001
     return ExternalGloveFrame(
         thumb=node(0.01 + offset, 0.02, 0.03),
         index=node(0.02 + offset, 0.03, 0.04),
@@ -89,10 +89,16 @@ def handle_capture_prompt(
     capture_progress: ReadChannel[CaptureProgress],
     capture_control: CaptureControl,
     handled_request_ids: set[str],
-) -> None:
+    last_prompt: str | None = None,
+) -> str | None:
     capture = capture_progress.latest()
     if capture is not None:
         stage = capture.value.stage
+        if stage.state is CaptureStageState.COLLECTING:
+            prompt = stage.prompt_en or stage.prompt
+            if prompt != last_prompt:
+                print(prompt, flush=True)
+            return prompt
         if (
             stage.state is CaptureStageState.AWAITING_CONFIRMATION
             and stage.request_id is not None
@@ -111,6 +117,7 @@ def handle_capture_prompt(
                 capture_control.cancel(stage.request_id)
                 raise RuntimeError("external input capture was cancelled")
             handled_request_ids.add(stage.request_id)
+    return None
 
 
 def main() -> None:
@@ -156,6 +163,7 @@ def main() -> None:
     calibration_progress = device.calibration_progress(name="hand")
     control = device.capture_control()
     handled_request_ids: set[str] = set()
+    last_prompt = None
 
     def print_output(sample: Sample[HandJointCommand]) -> None:
         print(
@@ -175,10 +183,11 @@ def main() -> None:
                 check_preparation(capture_progress, calibration_progress)
                 device.push_frame(frame(step))
                 if options.capture_interaction == "external":
-                    handle_capture_prompt(
+                    last_prompt = handle_capture_prompt(
                         capture_progress,
                         control,
                         handled_request_ids,
+                        last_prompt,
                     )
                 step += 1
                 time.sleep(0.01)

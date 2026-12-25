@@ -72,20 +72,36 @@ format_quality(const std::optional<qnbot::CaptureStageQualityReport>& quality) {
 void handle_capture_prompt(
     const qnbot::ReadChannel<qnbot::CaptureProgress>& capture_progress,
     const qnbot::CaptureControl& capture_control,
-    std::unordered_set<std::string>& handled_request_ids) {
+    std::unordered_set<std::string>& handled_request_ids,
+    std::string& last_prompt) {
     if (const auto capture = capture_progress.latest()) {
         const auto& stage = capture->value.stage;
+        if (stage.state == qnbot::CaptureStageState::collecting) {
+            const auto prompt = stage.prompt_en && !stage.prompt_en->empty()
+                                    ? *stage.prompt_en
+                                    : stage.prompt;
+            if (prompt != last_prompt) {
+                std::cout << prompt << std::endl;
+                last_prompt = prompt;
+            }
+            return;
+        }
+        last_prompt.clear();
         if (stage.state == qnbot::CaptureStageState::awaiting_confirmation &&
             stage.request_id &&
             handled_request_ids.count(*stage.request_id) == 0) {
             const std::string& prompt =
-                stage.prompt_en ? *stage.prompt_en : stage.prompt;
+                stage.prompt_en && !stage.prompt_en->empty() ? *stage.prompt_en
+                                                             : stage.prompt;
             if (const auto quality = format_quality(stage.quality)) {
                 std::cout << prompt << ": quality=" << *quality << '\n';
             }
             std::cout << prompt << " [Y/r/n]: ";
             std::string answer;
-            std::getline(std::cin, answer);
+            if (!std::getline(std::cin, answer)) {
+                capture_control.cancel(*stage.request_id);
+                throw std::runtime_error("capture was cancelled");
+            }
             if (answer.empty() || answer == "y" || answer == "Y" ||
                 answer == "yes" || answer == "YES") {
                 capture_control.confirm(*stage.request_id);
@@ -116,6 +132,7 @@ int main(int argc, char** argv) {
         auto calibration_progress = device.calibration_progress("hand");
         auto capture_control = device.capture_control();
         std::unordered_set<std::string> confirmed_request_ids;
+        std::string last_prompt;
         device.start();
 
         const auto deadline =
@@ -129,7 +146,7 @@ int main(int argc, char** argv) {
             if (options.interaction ==
                 qnbot::CaptureInteractionMode::external) {
                 handle_capture_prompt(capture_progress, capture_control,
-                                      confirmed_request_ids);
+                                      confirmed_request_ids, last_prompt);
             }
             ++step;
             if (update.sleep() == qnbot::SleepResult::no_tasks)

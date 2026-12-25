@@ -74,6 +74,7 @@ public final class ExternalInputManualUpdate {
           device.calibrationProgress("openxr_hand");
       CaptureControl captureControl = device.captureControl();
       Set<String> handledRequestIds = new HashSet<>();
+      String lastPrompt = null;
       glove.start();
       long deadline = System.nanoTime() + 60_000_000_000L;
       int step = 1;
@@ -87,8 +88,8 @@ public final class ExternalInputManualUpdate {
         device.pushFrame(input);
         var update = glove.update();
         if (captureConfig.interaction == CaptureInteractionMode.EXTERNAL) {
-          handleCapturePrompt(captureProgress, captureControl, handledRequestIds, confirm,
-              device.name());
+          lastPrompt = handleCapturePrompt(captureProgress, captureControl, handledRequestIds,
+              confirm, device.name(), lastPrompt);
         }
         if (!update.hasNextTask) {
           Thread.sleep(10);
@@ -147,25 +148,36 @@ public final class ExternalInputManualUpdate {
     return basePrompt + " [quality=" + status + "]";
   }
 
-  private static void handleCapturePrompt(ReadChannel<CaptureProgress> captureProgress,
+  private static String handleCapturePrompt(ReadChannel<CaptureProgress> captureProgress,
       CaptureControl captureControl, Set<String> handledRequestIds, Predicate<String> confirm,
-      String sourceName) {
-    captureProgress.latest().ifPresent(sample -> {
-      var stage = sample.value.stage;
-      if (stage.state == CaptureStageState.AWAITING_CONFIRMATION && stage.requestId != null
-          && !handledRequestIds.contains(stage.requestId)) {
-        String prompt = stage.promptEn != null && !stage.promptEn.isEmpty()
-            ? stage.promptEn : stage.prompt;
-        if (confirm.test(formatPrompt(sourceName + " " + prompt, stage.quality))) {
-          captureControl.confirm(stage.requestId);
-          handledRequestIds.add(stage.requestId);
-        }
+      String sourceName, String lastPrompt) {
+    var sample = captureProgress.latest().orElse(null);
+    if (sample == null) {
+      return lastPrompt;
+    }
+    var stage = sample.value.stage;
+    if (stage.state == CaptureStageState.COLLECTING) {
+      String prompt = stage.promptEn != null && !stage.promptEn.isEmpty()
+          ? stage.promptEn : stage.prompt;
+      if (!prompt.equals(lastPrompt)) {
+        System.out.println(sourceName + " " + prompt);
       }
-    });
+      return prompt;
+    }
+    if (stage.state == CaptureStageState.AWAITING_CONFIRMATION && stage.requestId != null
+        && !handledRequestIds.contains(stage.requestId)) {
+      String prompt = stage.promptEn != null && !stage.promptEn.isEmpty()
+          ? stage.promptEn : stage.prompt;
+      if (confirm.test(formatPrompt(sourceName + " " + prompt, stage.quality))) {
+        captureControl.confirm(stage.requestId);
+        handledRequestIds.add(stage.requestId);
+      }
+    }
+    return null;
   }
 
   private static ExternalGloveFrame frame(int step) {
-    double offset = step * 0.001;
+    double offset = Math.abs(step % 100 - 50) * 0.001;
     return new ExternalGloveFrame(node(0.01 + offset, 0.02, 0.03), node(0.02 + offset, 0.03, 0.04),
         node(0.03 + offset, 0.04, 0.05), node(0.04 + offset, 0.05, 0.06),
         node(0.05 + offset, 0.06, 0.07), step * 10.0);
