@@ -198,6 +198,7 @@ qnbot::CaptureSession capture_side(qnbot::GloveDevice& device,
     for (const auto& stage : readiness.stages)
         std::cout << "  " << stage.stage_id << '\n';
 
+    std::string last_prompt;
     auto session = device.start_capture(package_ids, operator_id, force);
     const auto deadline = std::chrono::steady_clock::now() + wait_timeout;
     while (std::chrono::steady_clock::now() < deadline) {
@@ -221,6 +222,19 @@ qnbot::CaptureSession capture_side(qnbot::GloveDevice& device,
                 return snapshot.current_stage &&
                        stage.stage_id == *snapshot.current_stage;
             });
+        if (current != snapshot.stage_progress.end() &&
+            current->state == qnbot::CaptureStageState::collecting) {
+            const auto prompt =
+                current->prompt_en && !current->prompt_en->empty()
+                    ? *current->prompt_en
+                    : current->prompt;
+            if (prompt != last_prompt) {
+                std::cout << device.source_id() << " " << prompt << std::endl;
+                last_prompt = prompt;
+            }
+        } else {
+            last_prompt.clear();
+        }
         if (current != snapshot.stage_progress.end() &&
             current->state == qnbot::CaptureStageState::awaiting_confirmation) {
             if (!snapshot.request_id) {
@@ -255,7 +269,10 @@ qnbot::CaptureSession capture_side(qnbot::GloveDevice& device,
             }
             std::cout << prompt << " [Enter / r / stage <id> / n]: ";
             std::string answer;
-            std::getline(std::cin, answer);
+            if (!std::getline(std::cin, answer)) {
+                session.cancel();
+                throw std::runtime_error("capture cancelled by operator");
+            }
             if (answer == "r" || answer == "R" || answer == "retry" ||
                 answer == "RETRY") {
                 session.retry(current->stage_id);

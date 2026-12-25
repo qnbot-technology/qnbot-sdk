@@ -107,6 +107,7 @@ def capture_side(
         operator_id=OPERATOR_ID,
         force=force,
     )
+    last_prompt = None
     deadline = time.monotonic() + WAIT_SECONDS
     while time.monotonic() < deadline:
         snapshot = session.snapshot()
@@ -133,6 +134,13 @@ def capture_side(
             ),
             None,
         )
+        if current is not None and current.state is CaptureStageState.COLLECTING:
+            prompt = current.prompt_en or current.prompt
+            if prompt != last_prompt:
+                print(f"{device.source_id} {prompt}", flush=True)
+                last_prompt = prompt
+        else:
+            last_prompt = None
         if (
             current is not None
             and current.state is CaptureStageState.AWAITING_CONFIRMATION
